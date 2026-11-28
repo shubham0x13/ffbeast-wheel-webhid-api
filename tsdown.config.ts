@@ -4,6 +4,9 @@ export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
   platform: "browser",
+  // Without an explicit target tsdown falls back to engines.node, which is
+  // meaningless for a browser library. Keep in sync with tsconfig "target".
+  target: "es2022",
   dts: true,
   exports: true,
   clean: true,

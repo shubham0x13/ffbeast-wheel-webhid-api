@@ -23,6 +23,7 @@
   },
   "license": "MIT",
   "author": "Shubham Patel",
+  "sideEffects": false,
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
@@ -64,21 +65,17 @@
     "eventemitter3": "^5.0.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.2",
-    "@tsconfig/strictest": "^2.0.8",
-    "@types/node": "^25.0.9",
-    "eslint": "^9.39.2",
+    "@eslint/js": "^10.0.1",
+    "@tsconfig/strictest": "^2.0.9",
+    "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.7",
-    "prettier": "^3.8.0",
-    "sort-package-json": "^3.6.0",
-    "tsdown": "^0.19.0",
-    "typedoc": "^0.28.16",
-    "typescript": "^5.0.0",
-    "typescript-eslint": "^8.53.0"
-  },
-  "engines": {
-    "node": ">=18"
+    "lint-staged": "^17.6.0",
+    "prettier": "^3.10.1",
+    "sort-package-json": "^4.1.0",
+    "tsdown": "^0.23.7",
+    "typedoc": "^0.28.20",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2"
   }
 }
