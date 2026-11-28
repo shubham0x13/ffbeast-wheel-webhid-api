@@ -26,11 +26,12 @@ import {
   type WheelEvents,
 } from "./types";
 import {
-  clamp,
+  assertFinite,
   convertPositionToDegrees,
   isTargetDevice,
   normalizeTorque,
   StructReader,
+  toClampedInt,
 } from "./utils";
 
 /**
@@ -122,6 +123,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   private device: HIDDevice | null = null;
   private _lastState: DeviceState | null = null;
   private cachedMotionRange: number | null = null;
+  private openQueue: Promise<void> = Promise.resolve();
 
   constructor() {
     super();
@@ -144,7 +146,16 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
   /**
    * Opens the browser's device picker to connect to a wheel.
-   * @returns `true` if connection was successful.
+   *
+   * @remarks
+   * Must be called from a user gesture (e.g. a click handler), as required by
+   * `navigator.hid.requestDevice()`. If another wheel is already connected it
+   * is disconnected first.
+   *
+   * @returns `true` if a device was connected, `false` if the user closed the
+   * picker without selecting one.
+   * @throws Error if the selected device could not be opened. The underlying
+   * `DOMException` is available as `cause`.
    */
   public async connect(): Promise<boolean> {
     const devices = await navigator.hid.requestDevice({
@@ -158,23 +169,29 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       ],
     });
 
-    if (devices.length === 0) {
+    const device = devices[0];
+    if (!device) {
       return false;
     }
-    return await this.openDevice(devices[0]!);
+    await this.openDevice(device);
+    return true;
   }
 
   /**
    * Attempts to reconnect to a previously authorized device.
-   * @returns `true` if a device was found and connected.
+   * @returns `true` if a device was found and connected, `false` if no
+   * previously authorized wheel is available.
+   * @throws Error if the device was found but could not be opened. The
+   * underlying `DOMException` is available as `cause`.
    */
   public async tryAutoConnect(): Promise<boolean> {
     const devices = await navigator.hid.getDevices();
-    const validDevice = devices.find((d) => isTargetDevice(d));
-    if (validDevice) {
-      return await this.openDevice(validDevice);
+    const device = devices.find((d) => isTargetDevice(d));
+    if (!device) {
+      return false;
     }
-    return false;
+    await this.openDevice(device);
+    return true;
   }
 
   /**
@@ -340,9 +357,18 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
   /**
    * Writes a single setting value to the device.
+   *
+   * @remarks
+   * Integer fields are rounded to the nearest integer and clamped to the
+   * range of the field's wire type. Float fields are written as 32-bit
+   * floats.
+   *
    * @param field - The setting field to write.
-   * @param index - Sub-index for array-based settings.
+   * @param index - Sub-index for array-based settings (`0` for scalar settings).
    * @param value - The value to write.
+   * @throws Error if the device is not connected.
+   * @throws RangeError if `index` is not an integer in `[0, 255]` or `value`
+   * is not a finite number.
    */
   public async sendSetting(
     field: SettingField,
@@ -351,6 +377,12 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   ): Promise<void> {
     if (!this.device?.opened) {
       throw new Error("Device is not connected");
+    }
+
+    if (!Number.isInteger(index) || index < 0 || index > 0xff) {
+      throw new RangeError(
+        `index must be an integer in [0, 255], received ${String(index)}`,
+      );
     }
 
     const type = FIELD_TYPE_MAP[field];
@@ -364,20 +396,45 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
     // Value Wrapper starts at offset 3
     const VAL_OFFSET = 3;
+    let encoded: number;
 
     switch (type) {
       case FieldType.Int8:
-        view.setInt8(VAL_OFFSET, clamp(value, -128, 127));
+        encoded = toClampedInt(value, -0x80, 0x7f, "value");
+        view.setInt8(VAL_OFFSET, encoded);
         break;
       case FieldType.Uint8:
-        view.setUint8(VAL_OFFSET, clamp(value, 0, 255));
+        encoded = toClampedInt(value, 0, 0xff, "value");
+        view.setUint8(VAL_OFFSET, encoded);
         break;
       case FieldType.Int16:
-        view.setInt16(VAL_OFFSET, clamp(value, -32768, 32767), true);
+        encoded = toClampedInt(value, -0x8000, 0x7fff, "value");
+        view.setInt16(VAL_OFFSET, encoded, true);
         break;
       case FieldType.Uint16:
-        view.setUint16(VAL_OFFSET, clamp(value, 0, 65535), true);
+        encoded = toClampedInt(value, 0, 0xffff, "value");
+        view.setUint16(VAL_OFFSET, encoded, true);
         break;
+      case FieldType.Int32:
+        encoded = toClampedInt(value, -0x8000_0000, 0x7fff_ffff, "value");
+        view.setInt32(VAL_OFFSET, encoded, true);
+        break;
+      case FieldType.Uint32:
+        encoded = toClampedInt(value, 0, 0xffff_ffff, "value");
+        view.setUint32(VAL_OFFSET, encoded, true);
+        break;
+      case FieldType.Float32:
+        assertFinite(value, "value");
+        view.setFloat32(VAL_OFFSET, value, true);
+        // Cache what the device will actually store (float32 precision).
+        encoded = view.getFloat32(VAL_OFFSET, true);
+        break;
+      default: {
+        // Compile-time exhaustiveness check: adding a FieldType without
+        // handling it here is a type error.
+        const unsupported: never = type;
+        throw new Error(`Unsupported field type: ${String(unsupported)}`);
+      }
     }
 
     await this.device.sendReport(
@@ -387,13 +444,20 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
     // Update cached values if necessary
     if (field === SettingField.MotionRange) {
-      this.cachedMotionRange = value;
+      this.cachedMotionRange = encoded;
     }
   }
 
   /**
    * Sends direct force feedback control to the device.
+   *
+   * @remarks
+   * Values are rounded to the nearest integer and clamped to their documented
+   * ranges.
+   *
    * @param control - Force feedback control values.
+   * @throws Error if the device is not connected.
+   * @throws RangeError if any value is not a finite number.
    */
   public async sendDirectControl(control: DirectControl): Promise<void> {
     if (!this.device?.opened) {
@@ -405,10 +469,22 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
     view.setUint8(0, ReportData.DataOverrideData);
 
-    view.setInt16(1, clamp(control.springForce, -10000, 10000), true);
-    view.setInt16(3, clamp(control.constantForce, -10000, 10000), true);
-    view.setInt16(5, clamp(control.periodicForce, -10000, 10000), true);
-    view.setUint8(7, clamp(control.forceDrop, 0, 100));
+    view.setInt16(
+      1,
+      toClampedInt(control.springForce, -10000, 10000, "springForce"),
+      true,
+    );
+    view.setInt16(
+      3,
+      toClampedInt(control.constantForce, -10000, 10000, "constantForce"),
+      true,
+    );
+    view.setInt16(
+      5,
+      toClampedInt(control.periodicForce, -10000, 10000, "periodicForce"),
+      true,
+    );
+    view.setUint8(7, toClampedInt(control.forceDrop, 0, 100, "forceDrop"));
 
     await this.device.sendReport(
       ReportType.GenericInputOutput,
@@ -566,38 +642,51 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   // Private Helpers
   // ------------------------------------------------------------------------
 
-  private async openDevice(device: HIDDevice): Promise<boolean> {
-    try {
-      this.cachedMotionRange = null;
-      this._lastState = null;
+  /**
+   * Opens `device`, serialized so that overlapping calls (for example
+   * {@link WheelApi.tryAutoConnect} racing a `connect` event on page load)
+   * cannot interleave.
+   */
+  private openDevice(device: HIDDevice): Promise<void> {
+    const task = this.openQueue.then(() => this.openDeviceNow(device));
+    // Keep the queue alive after a failure; the caller still sees the error.
+    this.openQueue = task.catch(() => undefined);
+    return task;
+  }
 
-      this.device = device;
-      if (!this.device.opened) {
-        await this.device.open();
-      }
-
-      // Cache motion range from effect settings
-      try {
-        const settings = await this.readEffectSettings();
-        this.cachedMotionRange = settings.motionRange;
-      } catch {
-        this.cachedMotionRange = null;
-      }
-
-      this.device.addEventListener("inputreport", this.handleInputReport);
-
-      this.emit("deviceConnected", this.device);
-      return true;
-    } catch {
-      if (this.device?.opened) {
-        await this.device.close().catch(() => {
-          // Silent fail
-        });
-      }
-      this.device = null;
-      this.cachedMotionRange = null;
-      return false;
+  private async openDeviceNow(device: HIDDevice): Promise<void> {
+    if (this.device === device && device.opened) {
+      return;
     }
+
+    // Release the previous device so its input reports do not keep arriving.
+    if (this.device) {
+      await this.disconnect();
+    }
+
+    if (!device.opened) {
+      try {
+        await device.open();
+      } catch (error) {
+        throw new Error("Failed to open device", { cause: error });
+      }
+    }
+
+    this.device = device;
+    this._lastState = null;
+    this.cachedMotionRange = null;
+
+    // Cache motion range from effect settings. Not fatal: positionDegrees
+    // stays null until the motion range is known.
+    try {
+      const settings = await this.readEffectSettings();
+      this.cachedMotionRange = settings.motionRange;
+    } catch {
+      this.cachedMotionRange = null;
+    }
+
+    device.addEventListener("inputreport", this.handleInputReport);
+    this.emit("deviceConnected", device);
   }
 
   private async sendGenericCommand(reportData: ReportData): Promise<void> {
@@ -617,12 +706,19 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
     const view = await this.device.receiveFeatureReport(reportId);
 
-    // Strip the first byte (report ID)
-    const offset = 1;
-    return new DataView(
-      view.buffer,
-      view.byteOffset + offset,
-      view.byteLength - offset,
-    );
+    // The WebHID spec allows the returned data to start with the report ID
+    // byte. Every FFBeast feature payload is exactly REPORT_SIZE bytes, so the
+    // length tells the two layouts apart. Checking the first byte alone would
+    // be ambiguous: a motion range of 802 (0x0322) also starts with 0x22.
+    const offset = view.byteLength > REPORT_SIZE ? 1 : 0;
+    const length = view.byteLength - offset;
+
+    if (length < REPORT_SIZE) {
+      throw new Error(
+        `Feature report 0x${reportId.toString(16)} is too short: expected ${REPORT_SIZE} bytes, received ${length}`,
+      );
+    }
+
+    return new DataView(view.buffer, view.byteOffset + offset, length);
   }
 }
