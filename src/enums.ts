@@ -56,6 +56,7 @@ export enum SettingField {
   SoftStopRange = 7,
   StaticDampeningStrength = 8,
   SoftStopDampeningStrength = 9,
+  DynamicDampeningStrength = 10,
 
   ForceEnabled = 11,
   DebugTorque = 12,

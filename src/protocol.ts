@@ -55,7 +55,9 @@ export enum FieldType {
  * Maps {@link SettingField} values to their corresponding {@link FieldType}.
  *
  * @remarks
- * This mapping is based on the struct definitions in the original C++ `wheel_api.h`.
+ * This mapping is based on the struct definitions in the original C++
+ * `wheel_api.h`, plus `DynamicDampeningStrength` from the protocol page at
+ * https://ffbeast.github.io/docs/en/wheel_programming.html.
  *
  */
 export const FIELD_TYPE_MAP: Readonly<Record<SettingField, FieldType>> = {
@@ -63,6 +65,7 @@ export const FIELD_TYPE_MAP: Readonly<Record<SettingField, FieldType>> = {
   [SettingField.MotionRange]: FieldType.Uint16,
   [SettingField.StaticDampeningStrength]: FieldType.Uint16,
   [SettingField.SoftStopDampeningStrength]: FieldType.Uint16,
+  [SettingField.DynamicDampeningStrength]: FieldType.Uint16,
   [SettingField.TotalEffectStrength]: FieldType.Uint8,
   [SettingField.IntegratedSpringStrength]: FieldType.Uint8,
   [SettingField.SoftStopRange]: FieldType.Uint8,

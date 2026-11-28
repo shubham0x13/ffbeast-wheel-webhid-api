@@ -41,6 +41,13 @@ export interface EffectSettings {
   directXConstantStrength: number;
   /** DirectX periodic strength (0 to 100%). */
   directXPeriodicStrength: number;
+  /**
+   * Dynamic dampening strength (0 to 100%).
+   * @remarks Documented on the FFBeast protocol page but absent from the
+   * reference C++ `wheel_api.h`. On firmware without the feature these bytes
+   * are padding, so the value is not meaningful there.
+   */
+  dynamicDampeningStrength: number;
 }
 
 export interface HardwareSettings {

@@ -243,6 +243,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       directXSpringStrength: r.u8(),
       directXConstantStrength: r.u8(),
       directXPeriodicStrength: r.u8(),
+      dynamicDampeningStrength: r.u16(),
     };
   }
 
