@@ -47,7 +47,7 @@ import {
  * // ... later
  *
  * await wheel.disconnect();
- * wheel.destroy();
+ * await wheel.destroy();
  * ```
  */
 export class WheelApi extends EventEmitter<WheelEvents> {
@@ -56,54 +56,56 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns Device state, or `null` if no state received yet.
    */
   public get lastState(): Readonly<DeviceState> | null {
-    return this._lastState ? { ...this._lastState } : null;
+    if (!this._lastState) {
+      return null;
+    }
+    return {
+      ...this._lastState,
+      firmwareVersion: { ...this._lastState.firmwareVersion },
+    };
   }
 
   /**
    * Current wheel position in degrees.
-   * @returns Position in degrees, or `null` if not connected.
+   * @returns Position in degrees, or `null` if no state has been received or
+   * the motion range is unknown.
    */
   public get positionDegrees(): number | null {
-    if (!this.lastState || this.cachedMotionRange === null) {
+    if (!this._lastState || this.cachedMotionRange === null) {
       return null;
     }
     return convertPositionToDegrees(
-      this.lastState.position,
+      this._lastState.position,
       this.cachedMotionRange,
     );
   }
 
   /**
    * Current torque normalized to [-100, 100] range.
-   * @returns Normalized torque, or `null` if not connected.
+   * @returns Normalized torque, or `null` if no state has been received.
    */
   public get torqueNormalized(): number | null {
-    if (!this.lastState) {
-      return null;
-    }
-    return normalizeTorque(this.lastState.torque);
+    return this._lastState?.torqueNormalized ?? null;
   }
 
   /**
    * Current firmware release type.
-   * @returns Release type number, or `null` if not connected.
+   * @returns Release type number, or `null` if no state has been received.
    */
   public get firmwareReleaseType(): number | null {
-    if (!this.lastState) {
-      return null;
-    }
-    return this.lastState.firmwareVersion.releaseType;
+    return this._lastState?.firmwareVersion.releaseType ?? null;
   }
 
   /**
    * Current firmware version string.
-   * @returns Version string (e.g., "1.2.3"), or `null` if not connected.
+   * @returns Version string (e.g., "1.2.3"), or `null` if no state has been
+   * received.
    */
   public get firmwareVersion(): string | null {
-    if (!this.lastState) {
+    if (!this._lastState) {
       return null;
     }
-    const v = this.lastState.firmwareVersion;
+    const v = this._lastState.firmwareVersion;
     return `${v.major}.${v.minor}.${v.patch}`;
   }
 
@@ -451,6 +453,10 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * Values are rounded to the nearest integer and clamped to their documented
    * ranges.
    *
+   * The device falls back to its default mode when it stops receiving direct
+   * control reports for an extended period (per the reference C++ header), so
+   * send this repeatedly while direct control is in use.
+   *
    * @param control - Force feedback control values.
    * @throws Error if the device is not connected.
    * @throws RangeError if any value is not a finite number.
@@ -490,9 +496,20 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
   /**
    * Sends the firmware activation license key to the device.
-   * Expected format: "XXXXXXXX-XXXXXXXX-XXXXXXXX" (Hex strings)
-   * @param license - The license key string.
-   * @returns `true` if the format was valid and sent, `false` otherwise.
+   *
+   * @remarks
+   * The payload is the three 32-bit key segments, little-endian, directly
+   * after the command byte. The FFBeast protocol page defines the activation
+   * payload as `{ uint8_t DeviceType; uint32_t SerialKey[3]; }`, but
+   * `DeviceTypeEnum` is not publicly documented and the reference C++ API
+   * does not implement activation, so this layout is unverified against that
+   * definition. Verify on hardware before relying on it.
+   *
+   * @param license - The license key, formatted as
+   * `"XXXXXXXX-XXXXXXXX-XXXXXXXX"` (three 8-digit hex segments).
+   * @returns `true` once the key has been sent, or immediately if the device
+   * already reports itself as registered.
+   * @throws Error if the device is not connected or the key is malformed.
    */
   public async sendFirmwareActivation(license: string): Promise<boolean> {
     if (!this.device?.opened) {

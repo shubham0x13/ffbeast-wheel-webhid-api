@@ -1,3 +1,12 @@
+import type {
+  AmplifierGain,
+  ButtonMode,
+  ExtensionMode,
+  PinMode,
+  SpiLatchMode,
+  SpiMode,
+} from "./enums";
+
 export interface FirmwareVersion {
   releaseType: number;
   /** Year of the release. */
@@ -61,8 +70,8 @@ export interface HardwareSettings {
   forceEnabled: number;
   /** Debug torque output enabled (0 = Disabled, 1 = Enabled). */
   debugTorque: number;
-  /** Amplifier gain setting. @see {@link AmplifierGain} */
-  amplifierGain: number;
+  /** Amplifier gain setting. */
+  amplifierGain: AmplifierGain;
   /** Calibration magnitude (0 to 100%). */
   calibrationMagnitude: number;
   /** Calibration speed (0 to 100%). */
@@ -105,16 +114,16 @@ export interface AdcSettings {
 }
 
 export interface GpioSettings {
-  /** Extension mode. @see {@link ExtensionMode} */
-  extensionMode: number;
-  /** Pin mode configuration for 10 pins. @see {@link PinMode} */
-  pinMode: number[];
-  /** Button mode configuration for 32 buttons. @see {@link ButtonMode} */
-  buttonMode: number[];
-  /** SPI communication mode. @see {@link SpiMode} */
-  spiMode: number;
-  /** SPI latch mode. @see {@link SpiLatchMode} */
-  spiLatchMode: number;
+  /** Extension mode. */
+  extensionMode: ExtensionMode;
+  /** Pin mode configuration for 10 pins. */
+  pinMode: PinMode[];
+  /** Button mode configuration for 32 buttons. */
+  buttonMode: ButtonMode[];
+  /** SPI communication mode. */
+  spiMode: SpiMode;
+  /** SPI latch mode. */
+  spiLatchMode: SpiLatchMode;
   /** SPI latch delay in microseconds. */
   spiLatchDelay: number;
   /** SPI clock pulse length in microseconds. */
