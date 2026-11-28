@@ -7,13 +7,8 @@ import {
   REPORT_SIZE,
   VID,
 } from "./constants";
-import {
-  FIELD_TYPE_MAP,
-  FieldType,
-  ReportData,
-  ReportType,
-  SettingField,
-} from "./enums";
+import { SettingField } from "./enums";
+import { FIELD_TYPE_MAP, FieldType, ReportData, ReportType } from "./protocol";
 import {
   AdcSettings,
   DeviceSettings,
