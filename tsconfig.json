@@ -7,5 +7,5 @@
     "lib": ["ES2022", "DOM"],
     "types": ["w3c-web-hid"]
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*", "test/**/*"]
 }
