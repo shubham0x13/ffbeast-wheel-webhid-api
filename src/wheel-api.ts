@@ -42,14 +42,12 @@ import { convertPositionToDegrees, normalizeTorque } from "./conversions";
  * const wheel = new WheelApi();
  *
  * wheel.on("stateReceived", (state) => {
- *   console.log("Position:", state.position);
+ *   console.log("Position:", state.positionDegrees);
  * });
  *
  * await wheel.connect();
  *
- * // ... later
- *
- * await wheel.disconnect();
+ * // destroy() also disconnects.
  * await wheel.destroy();
  * ```
  */

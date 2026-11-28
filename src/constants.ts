@@ -1,4 +1,4 @@
-/** USB Vendor ID for FFBeast devices.  */
+/** USB Vendor ID for FFBeast devices. */
 export const VID = 1115;
 
 /** USB Product ID for FFBeast wheel controllers. */

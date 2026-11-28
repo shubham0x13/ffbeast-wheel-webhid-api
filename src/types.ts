@@ -182,27 +182,23 @@ export interface DeviceState {
   /** Registration status (0 = unregistered, 1 = registered). */
   isRegistered: number;
 
-  /** Raw wheel position value.
-   * - Range: -10000 to +10000 (roughly)
-   */
+  /** Raw wheel position, from -10000 to +10000. */
   position: number;
 
-  /** Raw torque value currently being output.
-   * - Range: -10000 to +10000
-   */
+  /** Raw torque currently being output, from -10000 to +10000. */
   torque: number;
 
   /**
    * Wheel position converted to degrees based on the active motion range.
    * @remarks Computed property. Null if motion range is not yet cached.
    */
-  positionDegrees: number | null; // position in degrees
+  positionDegrees: number | null;
 
   /**
    * Current torque normalized to a percentage range (-100 to 100).
-   * @remarks Computed property. Positive = Right (CW), Negative = Left (CCW).
+   * @remarks Computed property.
    */
-  torqueNormalized: number; // torque as -100 to 100
+  torqueNormalized: number;
 }
 
 /**
