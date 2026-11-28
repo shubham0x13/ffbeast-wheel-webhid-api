@@ -10,5 +10,6 @@
   },
   "headings": {
     "readme": false
-  }
+  },
+  "treatWarningsAsErrors": true
 }

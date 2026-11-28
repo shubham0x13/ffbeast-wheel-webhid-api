@@ -1,15 +1,24 @@
 import { EventEmitter } from "eventemitter3";
 
-import {
-  INTERFACE_0_USAGE,
-  INTERFACE_0_USAGE_PAGE,
-  PID,
-  REPORT_SIZE,
-  VID,
-} from "./constants";
 import { SettingField } from "./enums";
-import { FIELD_TYPE_MAP, FieldType, ReportData, ReportType } from "./protocol";
 import {
+  encodeCommand,
+  encodeDirectControl,
+  encodeFirmwareActivation,
+  encodeSetting,
+  featureReportPayload,
+  isWheelDevice,
+  parseAdcSettings,
+  parseDeviceState,
+  parseEffectSettings,
+  parseFirmwareLicense,
+  parseGpioSettings,
+  parseHardwareSettings,
+  ReportData,
+  ReportType,
+  WHEEL_DEVICE_FILTER,
+} from "./internal/protocol";
+import type {
   AdcSettings,
   DeviceSettings,
   DeviceState,
@@ -18,16 +27,9 @@ import {
   FirmwareLicense,
   GpioSettings,
   HardwareSettings,
-  type WheelEvents,
+  WheelEvents,
 } from "./types";
-import {
-  assertFinite,
-  convertPositionToDegrees,
-  isTargetDevice,
-  normalizeTorque,
-  StructReader,
-  toClampedInt,
-} from "./utils";
+import { convertPositionToDegrees, normalizeTorque } from "./conversions";
 
 /**
  * WebHID-based API for communicating with the wheel controller.
@@ -51,17 +53,33 @@ import {
  * ```
  */
 export class WheelApi extends EventEmitter<WheelEvents> {
+  #device: HIDDevice | null = null;
+  #lastState: DeviceState | null = null;
+  #cachedMotionRange: number | null = null;
+  #openQueue: Promise<void> = Promise.resolve();
+
+  constructor() {
+    super();
+
+    if (!WheelApi.isSupported()) {
+      throw new Error("WebHID is not supported in this browser.");
+    }
+
+    navigator.hid.addEventListener("connect", this.#handleConnect);
+    navigator.hid.addEventListener("disconnect", this.#handleDisconnect);
+  }
+
   /**
    * Last received device state.
    * @returns Device state, or `null` if no state received yet.
    */
   public get lastState(): Readonly<DeviceState> | null {
-    if (!this._lastState) {
+    if (!this.#lastState) {
       return null;
     }
     return {
-      ...this._lastState,
-      firmwareVersion: { ...this._lastState.firmwareVersion },
+      ...this.#lastState,
+      firmwareVersion: { ...this.#lastState.firmwareVersion },
     };
   }
 
@@ -71,12 +89,12 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * the motion range is unknown.
    */
   public get positionDegrees(): number | null {
-    if (!this._lastState || this.cachedMotionRange === null) {
+    if (!this.#lastState || this.#cachedMotionRange === null) {
       return null;
     }
     return convertPositionToDegrees(
-      this._lastState.position,
-      this.cachedMotionRange,
+      this.#lastState.position,
+      this.#cachedMotionRange,
     );
   }
 
@@ -85,7 +103,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns Normalized torque, or `null` if no state has been received.
    */
   public get torqueNormalized(): number | null {
-    return this._lastState?.torqueNormalized ?? null;
+    return this.#lastState?.torqueNormalized ?? null;
   }
 
   /**
@@ -93,7 +111,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns Release type number, or `null` if no state has been received.
    */
   public get firmwareReleaseType(): number | null {
-    return this._lastState?.firmwareVersion.releaseType ?? null;
+    return this.#lastState?.firmwareVersion.releaseType ?? null;
   }
 
   /**
@@ -102,10 +120,10 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * received.
    */
   public get firmwareVersion(): string | null {
-    if (!this._lastState) {
+    if (!this.#lastState) {
       return null;
     }
-    const v = this._lastState.firmwareVersion;
+    const v = this.#lastState.firmwareVersion;
     return `${v.major}.${v.minor}.${v.patch}`;
   }
 
@@ -114,23 +132,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns `true` if connected and opened.
    */
   public get isConnected(): boolean {
-    return this.device?.opened ?? false;
-  }
-
-  private device: HIDDevice | null = null;
-  private _lastState: DeviceState | null = null;
-  private cachedMotionRange: number | null = null;
-  private openQueue: Promise<void> = Promise.resolve();
-
-  constructor() {
-    super();
-
-    if (!WheelApi.isSupported()) {
-      throw new Error("WebHID is not supported in this browser.");
-    }
-
-    navigator.hid.addEventListener("connect", this.handleConnect);
-    navigator.hid.addEventListener("disconnect", this.handleDisconnect);
+    return this.#device?.opened ?? false;
   }
 
   /**
@@ -156,21 +158,14 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    */
   public async connect(): Promise<boolean> {
     const devices = await navigator.hid.requestDevice({
-      filters: [
-        {
-          vendorId: VID,
-          productId: PID,
-          usagePage: INTERFACE_0_USAGE_PAGE,
-          usage: INTERFACE_0_USAGE,
-        },
-      ],
+      filters: [WHEEL_DEVICE_FILTER],
     });
 
     const device = devices[0];
     if (!device) {
       return false;
     }
-    await this.openDevice(device);
+    await this.#openDevice(device);
     return true;
   }
 
@@ -183,11 +178,11 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    */
   public async tryAutoConnect(): Promise<boolean> {
     const devices = await navigator.hid.getDevices();
-    const device = devices.find((d) => isTargetDevice(d));
+    const device = devices.find((d) => isWheelDevice(d));
     if (!device) {
       return false;
     }
-    await this.openDevice(device);
+    await this.#openDevice(device);
     return true;
   }
 
@@ -195,21 +190,21 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * Disconnects from the current device.
    */
   public async disconnect(): Promise<void> {
-    if (!this.device) {
+    if (!this.#device) {
       return;
     }
 
-    const deviceToDisconnect = this.device;
+    const deviceToDisconnect = this.#device;
 
     try {
-      this.device.removeEventListener("inputreport", this.handleInputReport);
-      await this.device.close();
+      this.#device.removeEventListener("inputreport", this.#handleInputReport);
+      await this.#device.close();
     } catch {
       // Silent fail
     } finally {
-      this.device = null;
-      this._lastState = null;
-      this.cachedMotionRange = null;
+      this.#device = null;
+      this.#lastState = null;
+      this.#cachedMotionRange = null;
       this.emit("deviceDisconnected", deviceToDisconnect);
     }
   }
@@ -220,8 +215,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    */
   public async destroy(): Promise<void> {
     await this.disconnect();
-    navigator.hid.removeEventListener("connect", this.handleConnect);
-    navigator.hid.removeEventListener("disconnect", this.handleDisconnect);
+    navigator.hid.removeEventListener("connect", this.#handleConnect);
+    navigator.hid.removeEventListener("disconnect", this.#handleDisconnect);
     this.removeAllListeners();
   }
 
@@ -230,23 +225,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns Effect settings object.
    */
   public async readEffectSettings(): Promise<EffectSettings> {
-    const r = new StructReader(
-      await this.getFeatureReport(ReportType.EffectSettingsFeature),
+    return parseEffectSettings(
+      await this.#getFeatureReport(ReportType.EffectSettingsFeature),
     );
-    return {
-      motionRange: r.u16(),
-      staticDampeningStrength: r.u16(),
-      softStopDampeningStrength: r.u16(),
-      totalEffectStrength: r.u8(),
-      integratedSpringStrength: r.u8(),
-      softStopRange: r.u8(),
-      softStopStrength: r.u8(),
-      directXConstantDirection: r.i8(),
-      directXSpringStrength: r.u8(),
-      directXConstantStrength: r.u8(),
-      directXPeriodicStrength: r.u8(),
-      dynamicDampeningStrength: r.u16(),
-    };
   }
 
   /**
@@ -254,26 +235,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns Hardware settings object.
    */
   public async readHardwareSettings(): Promise<HardwareSettings> {
-    const r = new StructReader(
-      await this.getFeatureReport(ReportType.HardwareSettingsFeature),
+    return parseHardwareSettings(
+      await this.#getFeatureReport(ReportType.HardwareSettingsFeature),
     );
-    return {
-      encoderCPR: r.u16(),
-      integralGain: r.u16(),
-      proportionalGain: r.u8(),
-      forceEnabled: r.u8(),
-      debugTorque: r.u8(),
-      amplifierGain: r.u8(),
-      calibrationMagnitude: r.u8(),
-      calibrationSpeed: r.u8(),
-      powerLimit: r.u8(),
-      brakingLimit: r.u8(),
-      positionSmoothing: r.u8(),
-      speedBufferSize: r.u8(),
-      encoderDirection: r.i8(),
-      forceDirection: r.i8(),
-      polePairs: r.u8(),
-    };
   }
 
   /**
@@ -281,18 +245,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns GPIO settings object.
    */
   public async readGpioExtensionSettings(): Promise<GpioSettings> {
-    const r = new StructReader(
-      await this.getFeatureReport(ReportType.GpioSettingsFeature),
+    return parseGpioSettings(
+      await this.#getFeatureReport(ReportType.GpioSettingsFeature),
     );
-    return {
-      extensionMode: r.u8(),
-      pinMode: r.array(10, () => r.u8()),
-      buttonMode: r.array(32, () => r.u8()),
-      spiMode: r.u8(),
-      spiLatchMode: r.u8(),
-      spiLatchDelay: r.u8(),
-      spiClkPulseLength: r.u8(),
-    };
   }
 
   /**
@@ -300,18 +255,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns ADC settings object.
    */
   public async readAdcExtensionSettings(): Promise<AdcSettings> {
-    const r = new StructReader(
-      await this.getFeatureReport(ReportType.AdcSettingsFeature),
+    return parseAdcSettings(
+      await this.#getFeatureReport(ReportType.AdcSettingsFeature),
     );
-
-    return {
-      rAxisMin: r.array(3, () => r.u16()),
-      rAxisMax: r.array(3, () => r.u16()),
-      rAxisSmoothing: r.array(3, () => r.u8()),
-      rAxisToButtonLow: r.array(3, () => r.u8()),
-      rAxisToButtonHigh: r.array(3, () => r.u8()),
-      rAxisInvert: r.array(3, () => r.u8()),
-    };
   }
 
   /**
@@ -319,20 +265,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @returns Firmware license object.
    */
   public async readFirmwareLicense(): Promise<FirmwareLicense> {
-    const r = new StructReader(
-      await this.getFeatureReport(ReportType.FirmwareLicenseFeature),
+    return parseFirmwareLicense(
+      await this.#getFeatureReport(ReportType.FirmwareLicenseFeature),
     );
-    return {
-      firmwareVersion: {
-        releaseType: r.u8(),
-        major: r.u8(),
-        minor: r.u8(),
-        patch: r.u8(),
-      },
-      serialKey: r.array(3, () => r.u32()),
-      deviceId: r.array(3, () => r.u32()),
-      isRegistered: r.u8(),
-    };
   }
 
   /**
@@ -373,76 +308,12 @@ export class WheelApi extends EventEmitter<WheelEvents> {
     index: number,
     value: number,
   ): Promise<void> {
-    if (!this.device?.opened) {
-      throw new Error("Device is not connected");
-    }
+    const device = this.#requireDevice();
+    const { data, storedValue } = encodeSetting(field, index, value);
+    await this.#sendData(device, data);
 
-    if (!Number.isInteger(index) || index < 0 || index > 0xff) {
-      throw new RangeError(
-        `index must be an integer in [0, 255], received ${String(index)}`,
-      );
-    }
-
-    const type = FIELD_TYPE_MAP[field];
-    const buffer = new ArrayBuffer(REPORT_SIZE);
-    const view = new DataView(buffer);
-
-    // Header
-    view.setUint8(0, ReportData.DataSettingsFieldData);
-    view.setUint8(1, field);
-    view.setUint8(2, index);
-
-    // Value Wrapper starts at offset 3
-    const VAL_OFFSET = 3;
-    let encoded: number;
-
-    switch (type) {
-      case FieldType.Int8:
-        encoded = toClampedInt(value, -0x80, 0x7f, "value");
-        view.setInt8(VAL_OFFSET, encoded);
-        break;
-      case FieldType.Uint8:
-        encoded = toClampedInt(value, 0, 0xff, "value");
-        view.setUint8(VAL_OFFSET, encoded);
-        break;
-      case FieldType.Int16:
-        encoded = toClampedInt(value, -0x8000, 0x7fff, "value");
-        view.setInt16(VAL_OFFSET, encoded, true);
-        break;
-      case FieldType.Uint16:
-        encoded = toClampedInt(value, 0, 0xffff, "value");
-        view.setUint16(VAL_OFFSET, encoded, true);
-        break;
-      case FieldType.Int32:
-        encoded = toClampedInt(value, -0x8000_0000, 0x7fff_ffff, "value");
-        view.setInt32(VAL_OFFSET, encoded, true);
-        break;
-      case FieldType.Uint32:
-        encoded = toClampedInt(value, 0, 0xffff_ffff, "value");
-        view.setUint32(VAL_OFFSET, encoded, true);
-        break;
-      case FieldType.Float32:
-        assertFinite(value, "value");
-        view.setFloat32(VAL_OFFSET, value, true);
-        // Cache what the device will actually store (float32 precision).
-        encoded = view.getFloat32(VAL_OFFSET, true);
-        break;
-      default: {
-        // Compile-time exhaustiveness check: adding a FieldType without
-        // handling it here is a type error.
-        const unsupported: never = type;
-        throw new Error(`Unsupported field type: ${String(unsupported)}`);
-      }
-    }
-
-    await this.device.sendReport(
-      ReportType.GenericInputOutput,
-      new Uint8Array(buffer),
-    );
-
-    // Update cached values if necessary
     if (field === SettingField.MotionRange) {
-      this.cachedMotionRange = encoded;
+      this.#cachedMotionRange = storedValue;
     }
   }
 
@@ -462,36 +333,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @throws RangeError if any value is not a finite number.
    */
   public async sendDirectControl(control: DirectControl): Promise<void> {
-    if (!this.device?.opened) {
-      throw new Error("Device is not connected");
-    }
-
-    const buffer = new ArrayBuffer(REPORT_SIZE);
-    const view = new DataView(buffer);
-
-    view.setUint8(0, ReportData.DataOverrideData);
-
-    view.setInt16(
-      1,
-      toClampedInt(control.springForce, -10000, 10000, "springForce"),
-      true,
-    );
-    view.setInt16(
-      3,
-      toClampedInt(control.constantForce, -10000, 10000, "constantForce"),
-      true,
-    );
-    view.setInt16(
-      5,
-      toClampedInt(control.periodicForce, -10000, 10000, "periodicForce"),
-      true,
-    );
-    view.setUint8(7, toClampedInt(control.forceDrop, 0, 100, "forceDrop"));
-
-    await this.device.sendReport(
-      ReportType.GenericInputOutput,
-      new Uint8Array(buffer),
-    );
+    const device = this.#requireDevice();
+    await this.#sendData(device, encodeDirectControl(control));
   }
 
   /**
@@ -512,49 +355,13 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * @throws Error if the device is not connected or the key is malformed.
    */
   public async sendFirmwareActivation(license: string): Promise<boolean> {
-    if (!this.device?.opened) {
-      throw new Error("Device is not connected");
-    }
+    const device = this.#requireDevice();
 
-    if (this._lastState?.isRegistered === 1) {
+    if (this.#lastState?.isRegistered === 1) {
       return true;
     }
 
-    const chunks = license.trim().split("-");
-
-    if (chunks.length !== 3) {
-      throw new Error("Invalid license format: Incorrect number of segments.");
-    }
-
-    const buffer = new ArrayBuffer(REPORT_SIZE);
-    const view = new DataView(buffer);
-
-    view.setUint8(0, ReportData.DataFirmwareActivationData);
-
-    for (let i = 0; i < 3; i++) {
-      const chunk = chunks[i]!;
-
-      // Each segment must be exactly 8 hex characters
-      if (!/^[0-9A-Fa-f]{8}$/.test(chunk)) {
-        throw new Error(
-          `Invalid license format: Segment ${
-            i + 1
-          } is not a valid 8-character hex string.`,
-        );
-      }
-
-      const value = parseInt(chunk, 16);
-
-      // Write 32-bit integer (Little Endian)
-      // Offset starts at 1 (after command byte), then increments by 4 bytes per chunk
-      // Chunk 0: byte 1, Chunk 1: byte 5, Chunk 2: byte 9
-      view.setUint32(1 + i * 4, value, true);
-    }
-
-    await this.device.sendReport(
-      ReportType.GenericInputOutput,
-      new Uint8Array(buffer),
-    );
+    await this.#sendData(device, encodeFirmwareActivation(license));
     return true;
   }
 
@@ -562,41 +369,41 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * Saves current settings to flash and reboots the controller.
    */
   public async saveAndReboot(): Promise<void> {
-    await this.sendGenericCommand(ReportData.CommandSaveSettings);
+    await this.#sendGenericCommand(ReportData.CommandSaveSettings);
   }
 
   /**
    * Reboots the controller without saving settings.
    */
   public async rebootController(): Promise<void> {
-    await this.sendGenericCommand(ReportData.CommandReboot);
+    await this.#sendGenericCommand(ReportData.CommandReboot);
   }
 
   /**
    * Switches the device to DFU mode for firmware updates.
    */
   public async switchToDfu(): Promise<void> {
-    await this.sendGenericCommand(ReportData.CommandDfuMode);
+    await this.#sendGenericCommand(ReportData.CommandDfuMode);
   }
 
   /**
    * Sets the current wheel position as center.
    */
   public async resetWheelCenter(): Promise<void> {
-    await this.sendGenericCommand(ReportData.CommandResetCenter);
+    await this.#sendGenericCommand(ReportData.CommandResetCenter);
   }
 
   // ------------------------------------------------------------------------
   // Event Handlers
   // ------------------------------------------------------------------------
 
-  private handleConnect = (event: HIDConnectionEvent) => {
-    if (this.device?.opened) {
+  #handleConnect = (event: HIDConnectionEvent) => {
+    if (this.#device?.opened) {
       return;
     }
 
-    if (isTargetDevice(event.device)) {
-      void this.openDevice(event.device).catch((error: unknown) => {
+    if (isWheelDevice(event.device)) {
+      void this.#openDevice(event.device).catch((error: unknown) => {
         this.emit(
           "error",
           new Error("Failed to auto-connect to device", {
@@ -607,41 +414,29 @@ export class WheelApi extends EventEmitter<WheelEvents> {
     }
   };
 
-  private handleDisconnect = (event: HIDConnectionEvent) => {
-    if (event.device === this.device) {
+  #handleDisconnect = (event: HIDConnectionEvent) => {
+    if (event.device === this.#device) {
       void this.disconnect();
     }
   };
 
-  private handleInputReport = (event: HIDInputReportEvent) => {
+  #handleInputReport = (event: HIDInputReportEvent) => {
     try {
       const reportId = event.reportId as ReportType;
       if (reportId !== ReportType.GenericInputOutput) {
         return;
       }
 
-      const r = new StructReader(event.data);
+      const raw = parseDeviceState(event.data);
       const newState: DeviceState = {
-        firmwareVersion: {
-          releaseType: r.u8(),
-          major: r.u8(),
-          minor: r.u8(),
-          patch: r.u8(),
-        },
-        isRegistered: r.u8(),
-        position: r.i16(),
-        torque: r.i16(),
-        positionDegrees: null,
-        torqueNormalized: 0,
+        ...raw,
+        positionDegrees:
+          this.#cachedMotionRange === null
+            ? null
+            : convertPositionToDegrees(raw.position, this.#cachedMotionRange),
+        torqueNormalized: normalizeTorque(raw.torque),
       };
-
-      newState.positionDegrees =
-        this.cachedMotionRange !== null
-          ? convertPositionToDegrees(newState.position, this.cachedMotionRange)
-          : null;
-
-      newState.torqueNormalized = normalizeTorque(newState.torque);
-      this._lastState = newState;
+      this.#lastState = newState;
       this.emit("stateReceived", newState);
     } catch (error) {
       this.emit(
@@ -660,20 +455,20 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * {@link WheelApi.tryAutoConnect} racing a `connect` event on page load)
    * cannot interleave.
    */
-  private openDevice(device: HIDDevice): Promise<void> {
-    const task = this.openQueue.then(() => this.openDeviceNow(device));
+  #openDevice(device: HIDDevice): Promise<void> {
+    const task = this.#openQueue.then(() => this.#openDeviceNow(device));
     // Keep the queue alive after a failure; the caller still sees the error.
-    this.openQueue = task.catch(() => undefined);
+    this.#openQueue = task.catch(() => undefined);
     return task;
   }
 
-  private async openDeviceNow(device: HIDDevice): Promise<void> {
-    if (this.device === device && device.opened) {
+  async #openDeviceNow(device: HIDDevice): Promise<void> {
+    if (this.#device === device && device.opened) {
       return;
     }
 
     // Release the previous device so its input reports do not keep arriving.
-    if (this.device) {
+    if (this.#device) {
       await this.disconnect();
     }
 
@@ -685,53 +480,46 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       }
     }
 
-    this.device = device;
-    this._lastState = null;
-    this.cachedMotionRange = null;
+    this.#device = device;
+    this.#lastState = null;
+    this.#cachedMotionRange = null;
 
     // Cache motion range from effect settings. Not fatal: positionDegrees
     // stays null until the motion range is known.
     try {
       const settings = await this.readEffectSettings();
-      this.cachedMotionRange = settings.motionRange;
+      this.#cachedMotionRange = settings.motionRange;
     } catch {
-      this.cachedMotionRange = null;
+      this.#cachedMotionRange = null;
     }
 
-    device.addEventListener("inputreport", this.handleInputReport);
+    device.addEventListener("inputreport", this.#handleInputReport);
     this.emit("deviceConnected", device);
   }
 
-  private async sendGenericCommand(reportData: ReportData): Promise<void> {
-    if (!this.device?.opened) {
+  /** Returns the open device, or throws if no device is connected. */
+  #requireDevice(): HIDDevice {
+    if (!this.#device?.opened) {
       throw new Error("Device is not connected");
     }
-
-    const data = new Uint8Array(REPORT_SIZE);
-    data[0] = reportData;
-    await this.device.sendReport(ReportType.GenericInputOutput, data);
+    return this.#device;
   }
 
-  private async getFeatureReport(reportId: number): Promise<DataView> {
-    if (!this.device?.opened) {
-      throw new Error("Device is not connected");
-    }
+  async #sendGenericCommand(command: ReportData): Promise<void> {
+    await this.#sendData(this.#requireDevice(), encodeCommand(command));
+  }
 
-    const view = await this.device.receiveFeatureReport(reportId);
+  /** Sends a payload on the vendor interface's generic report. */
+  async #sendData(
+    device: HIDDevice,
+    data: Uint8Array<ArrayBuffer>,
+  ): Promise<void> {
+    await device.sendReport(ReportType.GenericInputOutput, data);
+  }
 
-    // The WebHID spec allows the returned data to start with the report ID
-    // byte. Every FFBeast feature payload is exactly REPORT_SIZE bytes, so the
-    // length tells the two layouts apart. Checking the first byte alone would
-    // be ambiguous: a motion range of 802 (0x0322) also starts with 0x22.
-    const offset = view.byteLength > REPORT_SIZE ? 1 : 0;
-    const length = view.byteLength - offset;
-
-    if (length < REPORT_SIZE) {
-      throw new Error(
-        `Feature report 0x${reportId.toString(16)} is too short: expected ${REPORT_SIZE} bytes, received ${length}`,
-      );
-    }
-
-    return new DataView(view.buffer, view.byteOffset + offset, length);
+  async #getFeatureReport(reportId: ReportType): Promise<DataView> {
+    const device = this.#requireDevice();
+    const view = await device.receiveFeatureReport(reportId);
+    return featureReportPayload(view, reportId);
   }
 }

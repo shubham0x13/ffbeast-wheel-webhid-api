@@ -28,5 +28,5 @@ export type {
   HardwareSettings,
   WheelEvents,
 } from "./types";
-export { convertPositionToDegrees, normalizeTorque } from "./utils";
+export { convertPositionToDegrees, normalizeTorque } from "./conversions";
 export { WheelApi } from "./wheel-api";
