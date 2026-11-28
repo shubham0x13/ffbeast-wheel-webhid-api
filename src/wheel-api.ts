@@ -339,20 +339,11 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   }
 
   /**
-   * Sends the firmware activation license key to the device.
+   * Sends the firmware activation key to the device. Nothing is sent if the
+   * device already reports itself as registered.
    *
-   * @remarks
-   * The payload is the three 32-bit key segments, little-endian, directly
-   * after the command byte. The FFBeast protocol page defines the activation
-   * payload as `{ uint8_t DeviceType; uint32_t SerialKey[3]; }`, but
-   * `DeviceTypeEnum` is not publicly documented and the reference C++ API
-   * does not implement activation, so this layout is unverified against that
-   * definition. Verify on hardware before relying on it.
-   *
-   * Nothing is sent if the device already reports itself as registered.
-   *
-   * @param license - The license key, formatted as
-   * `"XXXXXXXX-XXXXXXXX-XXXXXXXX"` (three 8-digit hex segments).
+   * @param license - Three hexadecimal segments separated by `-`, for example
+   * `"0123ABCD-4567EF01-89ABCDEF"`.
    * @throws Error if the device is not connected or the key is malformed.
    */
   public async sendFirmwareActivation(license: string): Promise<void> {

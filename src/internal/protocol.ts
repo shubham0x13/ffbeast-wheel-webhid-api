@@ -434,9 +434,12 @@ export function encodeDirectControl(
 }
 
 /**
- * Encodes a firmware activation key, formatted as
- * `"XXXXXXXX-XXXXXXXX-XXXXXXXX"` (three 8-digit hex segments), as three
- * little-endian 32-bit values after the command byte.
+ * Encodes a firmware activation key: three hexadecimal segments separated by
+ * `-`, written as little-endian 32-bit values after the command byte.
+ *
+ * @remarks
+ * Matches FFBeast Wheel Setup RC.26.1.1, which sends no device type byte even
+ * though the protocol page's `FirmwareActivationTypeDef` declares one.
  *
  * @throws Error if the key is malformed.
  */
@@ -450,9 +453,9 @@ export function encodeFirmwareActivation(
   }
 
   const values = segments.map((segment, i) => {
-    if (!/^[0-9A-Fa-f]{8}$/.test(segment)) {
+    if (!/^[0-9A-Fa-f]{1,8}$/.test(segment)) {
       throw new Error(
-        `Invalid license format: Segment ${i + 1} is not a valid 8-character hex string.`,
+        `Invalid license format: Segment ${i + 1} is not a hexadecimal number of 1 to 8 digits.`,
       );
     }
     return Number.parseInt(segment, 16);

@@ -647,15 +647,29 @@ describe("sendFirmwareActivation", () => {
     expect(device.sendReport).not.toHaveBeenCalled();
   });
 
-  it.each(["", "DEADBEEF-01234567", "DEADBEEF-01234567-89ABCDEG", "1-2-3"])(
-    "rejects malformed key %j",
-    async (key) => {
-      await connected();
+  it("accepts segments shorter than 8 digits", async () => {
+    await connected();
 
-      await expect(wheel.sendFirmwareActivation(key)).rejects.toThrow(
-        "Invalid license format",
-      );
-      expect(device.sendReport).not.toHaveBeenCalled();
-    },
-  );
+    await wheel.sendFirmwareActivation("1-a-FF");
+
+    const view = new DataView(device.lastSent.data.buffer);
+    expect(view.getUint32(1, true)).toBe(0x1);
+    expect(view.getUint32(5, true)).toBe(0xa);
+    expect(view.getUint32(9, true)).toBe(0xff);
+  });
+
+  it.each([
+    "",
+    "DEADBEEF-01234567",
+    "DEADBEEF-01234567-89ABCDEG",
+    "DEADBEEF-01234567-123456789",
+    "DEADBEEF--89ABCDEF",
+  ])("rejects malformed key %j", async (key) => {
+    await connected();
+
+    await expect(wheel.sendFirmwareActivation(key)).rejects.toThrow(
+      "Invalid license format",
+    );
+    expect(device.sendReport).not.toHaveBeenCalled();
+  });
 });
