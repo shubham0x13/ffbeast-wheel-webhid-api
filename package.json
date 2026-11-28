@@ -60,13 +60,13 @@
     ]
   },
   "dependencies": {
+    "@types/w3c-web-hid": "^1.0.7",
     "eventemitter3": "^5.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@tsconfig/strictest": "^2.0.8",
     "@types/node": "^25.0.9",
-    "@types/w3c-web-hid": "^1.0.6",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
