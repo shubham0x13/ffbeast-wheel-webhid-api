@@ -67,6 +67,13 @@ describe("support detection", () => {
     // Restore for afterEach, which destroys the instance from beforeEach.
     vi.stubGlobal("navigator", { hid });
   });
+
+  it("reports no support when navigator is undefined", () => {
+    vi.stubGlobal("navigator", undefined);
+    expect(WheelApi.isSupported()).toBe(false);
+    expect(() => new WheelApi()).toThrow("WebHID is not supported");
+    vi.stubGlobal("navigator", { hid });
+  });
 });
 
 describe("connection", () => {
@@ -134,6 +141,32 @@ describe("connection", () => {
     await Promise.all([wheel.tryAutoConnect(), wheel.tryAutoConnect()]);
 
     expect(device.open).toHaveBeenCalledOnce();
+  });
+
+  it("does not connect a device that is unplugged while connecting", async () => {
+    setMotionRange(device, 900);
+    const onConnected = vi.fn();
+    wheel.on("deviceConnected", onConnected);
+    device.receiveFeatureReport.mockImplementationOnce(async () => {
+      hid.dispatchEvent(
+        Object.assign(new Event("disconnect"), {
+          device: device.asHidDevice(),
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return new DataView(new ArrayBuffer(65));
+    });
+
+    await expect(wheel.connect()).rejects.toThrow(
+      "Device was disconnected while connecting",
+    );
+
+    expect(onConnected).not.toHaveBeenCalled();
+    expect(wheel.isConnected).toBe(false);
+    const onState = vi.fn();
+    wheel.on("stateReceived", onState);
+    device.emitInputReport(REPORT_GENERIC_INPUT_OUTPUT, payload());
+    expect(onState).not.toHaveBeenCalled();
   });
 
   it("tryAutoConnect returns false when no authorized wheel exists", async () => {

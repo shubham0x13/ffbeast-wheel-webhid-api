@@ -137,11 +137,12 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   }
 
   /**
-   * Checks if WebHID is supported in the current browser.
-   * @returns `true` if supported (Chrome/Edge/Opera).
+   * Checks whether the current environment supports WebHID.
+   * @returns `false` outside browsers (for example during server-side
+   * rendering) and in browsers without WebHID.
    */
   public static isSupported(): boolean {
-    return "hid" in navigator;
+    return typeof navigator !== "undefined" && "hid" in navigator;
   }
 
   /**
@@ -481,6 +482,11 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       this.#cachedMotionRange = settings.motionRange;
     } catch {
       this.#cachedMotionRange = null;
+    }
+
+    // The device may have been unplugged while its settings were read.
+    if (this.#device !== device) {
+      throw new Error("Device was disconnected while connecting");
     }
 
     device.addEventListener("inputreport", this.#handleInputReport);
