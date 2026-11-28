@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { REPORT_SIZE } from "../src/constants";
 import { AmplifierGain, PinMode, SettingField } from "../src/enums";
+import { REPORT_SIZE } from "../src/internal/protocol";
 import type { DeviceState } from "../src/types";
 import { WheelApi } from "../src/wheel-api";
 import {
+  type FakeHid,
   FakeHidDevice,
   installFakeHid,
   payload,
-  type FakeHid,
 } from "./fake-hid";
 
 // Report IDs and command bytes from the reference wheel_api.h. They are
@@ -624,13 +624,27 @@ describe("sendFirmwareActivation", () => {
 
     await expect(
       wheel.sendFirmwareActivation("DEADBEEF-01234567-89abcdef"),
-    ).resolves.toBe(true);
+    ).resolves.toBeUndefined();
 
     const view = new DataView(device.lastSent.data.buffer);
     expect(view.getUint8(0)).toBe(DATA_FIRMWARE_ACTIVATION_DATA);
     expect(view.getUint32(1, true)).toBe(0xdeadbeef);
     expect(view.getUint32(5, true)).toBe(0x01234567);
     expect(view.getUint32(9, true)).toBe(0x89abcdef);
+  });
+
+  it("sends nothing when the device is already registered", async () => {
+    await connected();
+    device.emitInputReport(
+      REPORT_GENERIC_INPUT_OUTPUT,
+      payload((v) => {
+        v.setUint8(4, 1); // IsRegistered
+      }),
+    );
+
+    await wheel.sendFirmwareActivation("DEADBEEF-01234567-89abcdef");
+
+    expect(device.sendReport).not.toHaveBeenCalled();
   });
 
   it.each(["", "DEADBEEF-01234567", "DEADBEEF-01234567-89ABCDEG", "1-2-3"])(

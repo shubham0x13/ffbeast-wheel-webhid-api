@@ -1,12 +1,5 @@
-export {
-  INTERFACE_0_USAGE,
-  INTERFACE_0_USAGE_PAGE,
-  PID,
-  RAW_POSITION_MAX,
-  RAW_TORQUE_MAX,
-  REPORT_SIZE,
-  VID,
-} from "./constants";
+export { PID, RAW_POSITION_MAX, RAW_TORQUE_MAX, VID } from "./constants";
+export { convertPositionToDegrees, normalizeTorque } from "./conversions";
 export {
   AmplifierGain,
   ButtonMode,
@@ -28,5 +21,4 @@ export type {
   HardwareSettings,
   WheelEvents,
 } from "./types";
-export { convertPositionToDegrees, normalizeTorque } from "./conversions";
 export { WheelApi } from "./wheel-api";

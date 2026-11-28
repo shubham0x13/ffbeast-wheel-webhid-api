@@ -59,6 +59,11 @@ export interface EffectSettings {
   dynamicDampeningStrength: number;
 }
 
+/**
+ * @remarks `amplifierGain` is the raw byte reported by the device. Firmware
+ * newer than this library may report a value that {@link AmplifierGain} does
+ * not list.
+ */
 export interface HardwareSettings {
   /** Encoder counts per revolution (CPR). */
   encoderCPR: number;
@@ -113,6 +118,10 @@ export interface AdcSettings {
   rAxisInvert: number[];
 }
 
+/**
+ * @remarks Enum-typed fields hold the raw bytes reported by the device.
+ * Firmware newer than this library may report values the enums do not list.
+ */
 export interface GpioSettings {
   /** Extension mode. */
   extensionMode: ExtensionMode;

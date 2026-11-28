@@ -1,12 +1,11 @@
 import { vi } from "vitest";
 
+import { PID, VID } from "../src/constants";
 import {
   INTERFACE_0_USAGE,
   INTERFACE_0_USAGE_PAGE,
-  PID,
   REPORT_SIZE,
-  VID,
-} from "../src/constants";
+} from "../src/internal/protocol";
 
 export interface SentReport {
   reportId: number;

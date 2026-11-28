@@ -1,8 +1,10 @@
+/** GPIO extension mode (`ExtensionModeEnum` in the reference header). */
 export enum ExtensionMode {
   None = 0,
   Custom = 1,
 }
 
+/** Function assigned to a GPIO extension pin (`PinModeEnum`). */
 export enum PinMode {
   None = 0,
   Gpio = 1,
@@ -17,14 +19,18 @@ export enum PinMode {
   Reboot = 10,
 }
 
+/** How a button input is interpreted (`ButtonModeEnum`). */
 export enum ButtonMode {
   None = 0,
   Normal = 1,
   Inverted = 2,
+  /** Not implemented by the firmware, according to the reference header. */
   Pulse = 3,
+  /** Not implemented by the firmware, according to the reference header. */
   PulseInverted = 4,
 }
 
+/** Amplifier gain setting (`AmplifierGainEnum`). */
 export enum AmplifierGain {
   Gain80 = 0,
   Gain40 = 1,
@@ -32,18 +38,30 @@ export enum AmplifierGain {
   Gain10 = 3,
 }
 
+/** SPI mode used to read the GPIO extension (`SpiModeEnum`). */
 export enum SpiMode {
+  /** The first bit is output as soon as CS activates. Sequence: read, clock up, delay, clock down, delay. */
   Mode0 = 0,
+  /** The first bit is output on the first clock edge after CS activates. Sequence: clock up, delay, read, clock down, delay. */
   Mode1 = 1,
+  /** The first bit is output as soon as CS activates. Sequence: read, clock down, delay, clock up, delay. */
   Mode2 = 2,
+  /** The first bit is output on the first clock edge after CS activates. Sequence: clock down, delay, read, clock up, delay. */
   Mode3 = 3,
 }
 
+/** Edge of the chip-select signal that triggers the SPI latch (`SpiLatchModeEnum`). */
 export enum SpiLatchMode {
+  /** nCS goes up to trigger the SPI latch. */
   LatchUp = 0,
+  /** nCS goes down to trigger the SPI latch. */
   LatchDown = 1,
 }
 
+/**
+ * Identifiers of the settings written with {@link WheelApi.sendSetting}
+ * (`SettingsFieldEnum`).
+ */
 export enum SettingField {
   DirectXConstantDirection = 0,
   DirectXSpringStrength = 1,

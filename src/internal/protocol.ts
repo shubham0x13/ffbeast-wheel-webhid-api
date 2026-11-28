@@ -10,13 +10,7 @@
  * @internal
  * @module
  */
-import {
-  INTERFACE_0_USAGE,
-  INTERFACE_0_USAGE_PAGE,
-  PID,
-  REPORT_SIZE,
-  VID,
-} from "../constants";
+import { PID, VID } from "../constants";
 import { SettingField } from "../enums";
 import type {
   AdcSettings,
@@ -28,6 +22,15 @@ import type {
   HardwareSettings,
 } from "../types";
 import { assertFinite, StructReader, toClampedInt } from "./binary";
+
+/** Size of HID reports in bytes. */
+export const REPORT_SIZE = 64;
+
+/** HID usage page for interface 0. */
+export const INTERFACE_0_USAGE_PAGE = 0xff72;
+
+/** HID usage for interface 0. */
+export const INTERFACE_0_USAGE = 0xa1;
 
 /** Command/data identifiers carried in the first payload byte of a generic report. */
 export enum ReportData {
@@ -278,6 +281,11 @@ export type RawDeviceState = Omit<
   DeviceState,
   "positionDegrees" | "torqueNormalized"
 >;
+
+/** Whether an input report is the vendor interface's generic report. */
+export function isGenericReport(reportId: number): boolean {
+  return reportId === (ReportType.GenericInputOutput as number);
+}
 
 /** Decodes `DeviceStateTypeDef` from an input report (without report ID). */
 export function parseDeviceState(view: DataView): RawDeviceState {

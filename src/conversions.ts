@@ -4,12 +4,13 @@ import { RAW_POSITION_MAX, RAW_TORQUE_MAX } from "./constants";
  * Converts raw position value to degrees.
  *
  * @param rawPosition - The raw position value from the device.
- * @param motionRange - The configured motion range in degrees.
+ * @param motionRange - The motion range configured on the device, in degrees
+ * (see {@link EffectSettings.motionRange}).
  * @returns The position in degrees.
  */
 export function convertPositionToDegrees(
   rawPosition: number,
-  motionRange = 900,
+  motionRange: number,
 ): number {
   return (rawPosition * motionRange) / (2 * RAW_POSITION_MAX);
 }

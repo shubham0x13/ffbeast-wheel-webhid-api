@@ -7,6 +7,7 @@ import {
   encodeFirmwareActivation,
   encodeSetting,
   featureReportPayload,
+  isGenericReport,
   isWheelDevice,
   parseAdcSettings,
   parseDeviceState,
@@ -348,21 +349,20 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * does not implement activation, so this layout is unverified against that
    * definition. Verify on hardware before relying on it.
    *
+   * Nothing is sent if the device already reports itself as registered.
+   *
    * @param license - The license key, formatted as
    * `"XXXXXXXX-XXXXXXXX-XXXXXXXX"` (three 8-digit hex segments).
-   * @returns `true` once the key has been sent, or immediately if the device
-   * already reports itself as registered.
    * @throws Error if the device is not connected or the key is malformed.
    */
-  public async sendFirmwareActivation(license: string): Promise<boolean> {
+  public async sendFirmwareActivation(license: string): Promise<void> {
     const device = this.#requireDevice();
 
     if (this.#lastState?.isRegistered === 1) {
-      return true;
+      return;
     }
 
     await this.#sendData(device, encodeFirmwareActivation(license));
-    return true;
   }
 
   /**
@@ -422,8 +422,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
 
   #handleInputReport = (event: HIDInputReportEvent) => {
     try {
-      const reportId = event.reportId as ReportType;
-      if (reportId !== ReportType.GenericInputOutput) {
+      if (!isGenericReport(event.reportId)) {
         return;
       }
 
