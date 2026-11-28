@@ -52,11 +52,8 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 /**
- * Throws a `RangeError` unless `value` is a finite number.
- *
- * @remarks
- * `DataView` setters silently write `NaN` as `0`, so non-finite input must be
- * rejected before it reaches a report buffer.
+ * Throws a `RangeError` unless `value` is finite. `DataView` setters would
+ * silently write `NaN` as 0.
  *
  * @internal
  */
@@ -69,13 +66,10 @@ export function assertFinite(value: number, name: string): void {
 }
 
 /**
- * Rounds `value` to the nearest integer and clamps it to `[min, max]`.
+ * Rounds `value` and clamps it to `[min, max]`. `DataView` integer setters
+ * would truncate fractions instead.
  *
- * @remarks
- * `DataView` integer setters truncate fractions (e.g. `1.9` is written as `1`),
- * so values are rounded explicitly first.
- *
- * @throws RangeError if `value` is not a finite number.
+ * @throws RangeError if `value` is not finite.
  * @internal
  */
 export function toClampedInt(

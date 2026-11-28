@@ -1,11 +1,7 @@
 /**
- * FFBeast vendor-interface wire protocol: report identifiers, the byte
- * layouts of every report, and the encoders and decoders for them.
- *
- * Everything here is pure (no device I/O) and internal: it is not
- * re-exported from the package entry point. Layouts follow the packed
- * structs in the reference C++ `wheel_api.h`; all multi-byte values are
- * little-endian.
+ * Report IDs, byte layouts and encoders/decoders for the wheel's vendor
+ * interface. Layouts follow the packed structs in the reference `wheel_api.h`;
+ * multi-byte values are little-endian.
  *
  * @internal
  * @module
@@ -44,13 +40,8 @@ export enum ReportData {
 }
 
 /**
- * HID report IDs on the vendor interface (interface 0).
- *
- * @remarks
- * The reference header also lists HID PID force-feedback report IDs, which
- * belong to the standard joystick interface (interface 1). This library only
- * talks to interface 0, and several of those IDs share values, which breaks
- * TypeScript's enum reverse mapping, so they are omitted.
+ * Report IDs on the vendor interface (interface 0). The HID PID report IDs
+ * from the reference header belong to the joystick interface and are omitted.
  */
 export enum ReportType {
   HardwareSettingsFeature = 0x21,
@@ -75,13 +66,8 @@ export enum FieldType {
 }
 
 /**
- * Maps {@link SettingField} values to their corresponding {@link FieldType}.
- *
- * @remarks
- * This mapping is based on the struct definitions in the original C++
- * `wheel_api.h`, plus `DynamicDampeningStrength` from the protocol page at
- * https://ffbeast.github.io/docs/en/wheel_programming.html.
- *
+ * Wire type of each {@link SettingField}, from the reference `wheel_api.h`
+ * structs and the FFBeast protocol page (`DynamicDampeningStrength`).
  */
 export const FIELD_TYPE_MAP: Readonly<Record<SettingField, FieldType>> = {
   // EffectSettings
@@ -165,16 +151,12 @@ export function isWheelDevice(device: HIDDevice): boolean {
 // ---------------------------------------------------------------------------
 
 /**
- * Returns the payload of a feature report as received from
- * `HIDDevice.receiveFeatureReport()`.
+ * Returns the payload of a feature report. The WebHID spec allows the data to
+ * start with the report ID; payloads are exactly {@link REPORT_SIZE} bytes, so
+ * the length tells the layouts apart (a first-byte check is ambiguous: a
+ * motion range of 802 is 0x0322).
  *
- * @remarks
- * The WebHID spec allows the returned data to start with the report ID byte.
- * Every FFBeast feature payload is exactly {@link REPORT_SIZE} bytes, so the
- * length tells the two layouts apart. Checking the first byte alone would be
- * ambiguous: a motion range of 802 (0x0322) also starts with 0x22.
- *
- * @throws Error if the payload is shorter than {@link REPORT_SIZE} bytes.
+ * @throws Error if the payload is too short.
  */
 export function featureReportPayload(
   view: DataView,
@@ -330,13 +312,8 @@ export function encodeCommand(command: ReportData): Uint8Array<ArrayBuffer> {
 /**
  * Encodes a single setting (`FieldDataTypeDef`).
  *
- * @remarks
- * Integer fields are rounded to the nearest integer and clamped to the range
- * of the field's wire type. Float fields are written as 32-bit floats.
- *
  * @returns The report payload, and the value as the device will store it.
- * @throws RangeError if `index` is not an integer in `[0, 255]` or `value` is
- * not a finite number.
+ * @throws RangeError if `index` or `value` is out of range.
  */
 export function encodeSetting(
   field: SettingField,
@@ -403,10 +380,6 @@ export function encodeSetting(
 
 /**
  * Encodes `DirectControlTypeDef`.
- *
- * @remarks
- * Values are rounded to the nearest integer and clamped to their documented
- * ranges.
  *
  * @throws RangeError if any value is not a finite number.
  */
