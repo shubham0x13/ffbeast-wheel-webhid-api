@@ -63,7 +63,7 @@ describe("support detection", () => {
   it("throws when WebHID is unavailable", () => {
     vi.stubGlobal("navigator", {});
     expect(WheelApi.isSupported()).toBe(false);
-    expect(() => new WheelApi()).toThrow("WebHID is not supported");
+    expect(() => new WheelApi()).toThrow("WebHID is not available");
     // Restore for afterEach, which destroys the instance from beforeEach.
     vi.stubGlobal("navigator", { hid });
   });
@@ -71,7 +71,7 @@ describe("support detection", () => {
   it("reports no support when navigator is undefined", () => {
     vi.stubGlobal("navigator", undefined);
     expect(WheelApi.isSupported()).toBe(false);
-    expect(() => new WheelApi()).toThrow("WebHID is not supported");
+    expect(() => new WheelApi()).toThrow("WebHID is not available");
     vi.stubGlobal("navigator", { hid });
   });
 });

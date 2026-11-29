@@ -61,7 +61,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
     super();
 
     if (!WheelApi.isSupported()) {
-      throw new Error("WebHID is not supported in this browser");
+      throw new Error(
+        "WebHID is not available. It requires a supported browser and a secure context (HTTPS or localhost)",
+      );
     }
 
     navigator.hid.addEventListener("connect", this.#handleConnect);

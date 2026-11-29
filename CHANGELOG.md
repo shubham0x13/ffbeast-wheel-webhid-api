@@ -32,6 +32,8 @@ Releases up to and including 0.1.1 are not covered.
   consumers got a `TS2304` error, or `any` with `skipLibCheck`.
 - `amplifierGain`, `extensionMode`, `pinMode`, `buttonMode`, `spiMode` and
   `spiLatchMode` are typed with their enums instead of `number`.
+- The error thrown when WebHID is unavailable now mentions that WebHID requires
+  a supported browser and a secure context (HTTPS or localhost).
 - Opening a different device disconnects the current one first.
 - The package is marked `sideEffects: false`, and the build targets ES2022
   explicitly.
