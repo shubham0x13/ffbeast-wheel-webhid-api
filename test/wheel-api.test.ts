@@ -169,6 +169,119 @@ describe("connection", () => {
     expect(onState).not.toHaveBeenCalled();
   });
 
+  it("tryAutoConnect picks the wheel among other authorized devices", async () => {
+    setMotionRange(device, 900);
+    hid.authorizedDevices = [new FakeHidDevice(0x1234), device];
+
+    await expect(wheel.tryAutoConnect()).resolves.toBe(true);
+
+    expect(device.open).toHaveBeenCalledOnce();
+  });
+
+  it("ignores connect events for other devices", async () => {
+    const other = new FakeHidDevice(0x1234);
+    const onConnected = vi.fn();
+    wheel.on("deviceConnected", onConnected);
+
+    hid.dispatchEvent(
+      Object.assign(new Event("connect"), { device: other.asHidDevice() }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(other.open).not.toHaveBeenCalled();
+    expect(onConnected).not.toHaveBeenCalled();
+  });
+
+  it("ignores connect events while a wheel is connected", async () => {
+    await connected();
+    const second = new FakeHidDevice();
+
+    hid.dispatchEvent(
+      Object.assign(new Event("connect"), { device: second.asHidDevice() }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(second.open).not.toHaveBeenCalled();
+    expect(device.close).not.toHaveBeenCalled();
+  });
+
+  it("emits error when automatic connection fails", async () => {
+    const failure = new DOMException("busy", "InvalidStateError");
+    device.open.mockRejectedValueOnce(failure);
+    const onError = vi.fn();
+    wheel.on("error", onError);
+
+    hid.dispatchEvent(
+      Object.assign(new Event("connect"), { device: device.asHidDevice() }),
+    );
+
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledOnce();
+    });
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({
+      message: "Failed to auto-connect to device",
+    });
+  });
+
+  it("connects without a motion range when the settings cannot be read", async () => {
+    device.receiveFeatureReport.mockRejectedValueOnce(new Error("read failed"));
+
+    await expect(wheel.connect()).resolves.toBe(true);
+
+    device.emitInputReport(
+      REPORT_GENERIC_INPUT_OUTPUT,
+      payload((v) => {
+        v.setInt16(5, 5000, true);
+      }),
+    );
+    expect(wheel.lastState?.positionDegrees).toBeNull();
+    expect(wheel.positionDegrees).toBeNull();
+  });
+
+  it("ignores disconnect events for other devices", async () => {
+    await connected();
+    const other = new FakeHidDevice(0x1234);
+
+    hid.dispatchEvent(
+      Object.assign(new Event("disconnect"), { device: other.asHidDevice() }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(wheel.isConnected).toBe(true);
+    expect(device.close).not.toHaveBeenCalled();
+  });
+
+  it("uses a device that is already open without opening it again", async () => {
+    setMotionRange(device, 900);
+    device.opened = true;
+
+    await expect(wheel.connect()).resolves.toBe(true);
+
+    expect(device.open).not.toHaveBeenCalled();
+    expect(wheel.isConnected).toBe(true);
+  });
+
+  it("disconnect() does nothing when no device is connected", async () => {
+    const onDisconnected = vi.fn();
+    wheel.on("deviceDisconnected", onDisconnected);
+
+    await wheel.disconnect();
+
+    expect(onDisconnected).not.toHaveBeenCalled();
+  });
+
+  it("stops connecting automatically after destroy()", async () => {
+    setMotionRange(device, 900);
+    await wheel.destroy();
+
+    hid.dispatchEvent(
+      Object.assign(new Event("connect"), { device: device.asHidDevice() }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(device.open).not.toHaveBeenCalled();
+  });
+
   it("tryAutoConnect returns false when no authorized wheel exists", async () => {
     await expect(wheel.tryAutoConnect()).resolves.toBe(false);
   });
@@ -455,6 +568,16 @@ describe("input reports", () => {
     expect(wheel.torqueNormalized).toBe(-25);
     expect(wheel.firmwareVersion).toBe("26.1.1");
     expect(wheel.firmwareReleaseType).toBe(2);
+  });
+
+  it("returns null from the state getters before any report", async () => {
+    await connected();
+
+    expect(wheel.lastState).toBeNull();
+    expect(wheel.positionDegrees).toBeNull();
+    expect(wheel.torqueNormalized).toBeNull();
+    expect(wheel.firmwareVersion).toBeNull();
+    expect(wheel.firmwareReleaseType).toBeNull();
   });
 
   it("ignores input reports with other report IDs", async () => {

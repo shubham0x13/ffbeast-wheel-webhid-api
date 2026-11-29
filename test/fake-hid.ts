@@ -18,7 +18,6 @@ export interface SentReport {
  */
 export class FakeHidDevice extends EventTarget {
   opened = false;
-  readonly vendorId = VID;
   readonly productId = PID;
   readonly productName = "FFBeast Wheel";
   readonly collections = [
@@ -59,14 +58,9 @@ export class FakeHidDevice extends EventTarget {
     return Promise.resolve(new DataView(bytes.buffer));
   });
 
-  /** Emits an `inputreport` event as the browser would (no report ID byte). */
-  emitInputReport(reportId: number, payload: Uint8Array): void {
-    const event = Object.assign(new Event("inputreport"), {
-      device: this,
-      reportId,
-      data: new DataView(payload.slice().buffer),
-    });
-    this.dispatchEvent(event);
+  /** @param vendorId - Use another vendor ID to simulate a non-wheel device. */
+  constructor(readonly vendorId: number = VID) {
+    super();
   }
 
   /** The payload of the most recently sent report. */
@@ -76,6 +70,16 @@ export class FakeHidDevice extends EventTarget {
       throw new Error("No report has been sent");
     }
     return report;
+  }
+
+  /** Emits an `inputreport` event as the browser would (no report ID byte). */
+  emitInputReport(reportId: number, payload: Uint8Array): void {
+    const event = Object.assign(new Event("inputreport"), {
+      device: this,
+      reportId,
+      data: new DataView(payload.slice().buffer),
+    });
+    this.dispatchEvent(event);
   }
 
   asHidDevice(): HIDDevice {
