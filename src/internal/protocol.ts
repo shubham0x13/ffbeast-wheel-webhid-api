@@ -60,8 +60,6 @@ export enum FieldType {
   Uint8,
   Int16,
   Uint16,
-  Int32,
-  Uint32,
   Float32,
 }
 
@@ -118,6 +116,8 @@ export const FIELD_TYPE_MAP: Readonly<Record<SettingField, FieldType>> = {
   [SettingField.AdcMinDeadZone]: FieldType.Uint16,
   [SettingField.AdcMaxDeadZone]: FieldType.Uint16,
 
+  // Not in the reference structs. Firmware RC.26.1.1 ignores the index and
+  // sets pinMode[8] (Encoder Z0) to CenterReset for non-zero, None for zero.
   [SettingField.ResetCenterOnZ0]: FieldType.Uint8,
 };
 
@@ -310,6 +310,52 @@ export function encodeCommand(command: ReportData): Uint8Array<ArrayBuffer> {
 }
 
 /**
+ * Writes a setting value of the given wire type at `offset`.
+ *
+ * @returns The value as the device will store it.
+ * @throws RangeError if `value` is not a finite number.
+ */
+export function writeSettingValue(
+  view: DataView,
+  offset: number,
+  type: FieldType,
+  value: number,
+): number {
+  switch (type) {
+    case FieldType.Int8: {
+      const v = toClampedInt(value, -0x80, 0x7f, "value");
+      view.setInt8(offset, v);
+      return v;
+    }
+    case FieldType.Uint8: {
+      const v = toClampedInt(value, 0, 0xff, "value");
+      view.setUint8(offset, v);
+      return v;
+    }
+    case FieldType.Int16: {
+      const v = toClampedInt(value, -0x8000, 0x7fff, "value");
+      view.setInt16(offset, v, true);
+      return v;
+    }
+    case FieldType.Uint16: {
+      const v = toClampedInt(value, 0, 0xffff, "value");
+      view.setUint16(offset, v, true);
+      return v;
+    }
+    case FieldType.Float32:
+      assertFinite(value, "value");
+      view.setFloat32(offset, value, true);
+      // float32 precision, as the device stores it.
+      return view.getFloat32(offset, true);
+    default: {
+      // Adding a FieldType without handling it here is a type error.
+      const unsupported: never = type;
+      throw new Error(`Unsupported field type: ${String(unsupported)}`);
+    }
+  }
+}
+
+/**
  * Encodes a single setting (`FieldDataTypeDef`).
  *
  * @returns The report payload, and the value as the device will store it.
@@ -326,53 +372,12 @@ export function encodeSetting(
     );
   }
 
-  // FieldId and Index precede the value wrapper.
-  const VALUE_OFFSET = 3;
   let storedValue = 0;
-
   const data = dataReport(ReportData.DataSettingsFieldData, (view) => {
     view.setUint8(1, field);
     view.setUint8(2, index);
-
-    const type = FIELD_TYPE_MAP[field];
-    switch (type) {
-      case FieldType.Int8:
-        storedValue = toClampedInt(value, -0x80, 0x7f, "value");
-        view.setInt8(VALUE_OFFSET, storedValue);
-        break;
-      case FieldType.Uint8:
-        storedValue = toClampedInt(value, 0, 0xff, "value");
-        view.setUint8(VALUE_OFFSET, storedValue);
-        break;
-      case FieldType.Int16:
-        storedValue = toClampedInt(value, -0x8000, 0x7fff, "value");
-        view.setInt16(VALUE_OFFSET, storedValue, true);
-        break;
-      case FieldType.Uint16:
-        storedValue = toClampedInt(value, 0, 0xffff, "value");
-        view.setUint16(VALUE_OFFSET, storedValue, true);
-        break;
-      case FieldType.Int32:
-        storedValue = toClampedInt(value, -0x8000_0000, 0x7fff_ffff, "value");
-        view.setInt32(VALUE_OFFSET, storedValue, true);
-        break;
-      case FieldType.Uint32:
-        storedValue = toClampedInt(value, 0, 0xffff_ffff, "value");
-        view.setUint32(VALUE_OFFSET, storedValue, true);
-        break;
-      case FieldType.Float32:
-        assertFinite(value, "value");
-        view.setFloat32(VALUE_OFFSET, value, true);
-        // What the device will store (float32 precision).
-        storedValue = view.getFloat32(VALUE_OFFSET, true);
-        break;
-      default: {
-        // Compile-time exhaustiveness check: adding a FieldType without
-        // handling it here is a type error.
-        const unsupported: never = type;
-        throw new Error(`Unsupported field type: ${String(unsupported)}`);
-      }
-    }
+    // FieldId and Index precede the value.
+    storedValue = writeSettingValue(view, 3, FIELD_TYPE_MAP[field], value);
   });
 
   return { data, storedValue };
