@@ -1,7 +1,7 @@
 name: Release
 
 # Stages a release on npm and drafts a GitHub release when a version tag is
-# pushed.
+# pushed. See RELEASING.md.
 
 on:
   push:

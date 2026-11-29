@@ -3,36 +3,16 @@
 [![Build Status](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/actions/workflows/ci.yml/badge.svg)](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/actions)
 [![Documentation](https://img.shields.io/badge/docs-online-blue)](https://shubham0x13.github.io/ffbeast-wheel-webhid-api/)
 [![NPM Version](https://img.shields.io/npm/v/@shubham0x13/ffbeast-wheel-webhid-api)](https://www.npmjs.com/package/@shubham0x13/ffbeast-wheel-webhid-api)
-[![License](https://img.shields.io/npm/l/@shubham0x13/ffbeast-wheel-webhid-api)](./LICENSE)
+[![License](https://img.shields.io/npm/l/@shubham0x13/ffbeast-wheel-webhid-api)](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/LICENSE)
 
-A TypeScript WebHID-based API for communicating with [FFBeast](https://ffbeast.github.io/) force feedback wheel controllers directly from the browser.
-
-This library is a TypeScript rewrite of the original C/C++ API, adapted to use the [WebHID API](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API) for browser-based applications. The original C/C++ source code is available in the [`reference_cpp`](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/tree/main/reference_cpp) directory for reference.
-
-> **Note:** This API includes additional helper methods and properties not present in the original C/C++ implementation, such as `readAllSettings()`, `positionDegrees`, `torqueNormalized`, and more for convenience.
+TypeScript library for configuring and controlling [FFBeast](https://ffbeast.github.io/) force feedback wheel controllers from the browser over [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API). It is a port of FFBeast's C++ API, which is kept in [`reference_cpp`](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/tree/main/reference_cpp).
 
 ## Features
 
-- 🎮 **Direct wheel communication** via WebHID (no drivers or native apps required)
-- 📊 **Real-time device state** - position, torque, firmware version
-- ⚙️ **Full settings control** - effect settings, hardware settings, GPIO, ADC configurations
-- 🔧 **Direct force feedback control** - spring, constant, and periodic forces
-- 📡 **Event-driven architecture** - subscribe to device state changes
-- 🔒 **Type-safe** - full TypeScript support with comprehensive types
-
-## Documentation
-
-📚 **[Full API Documentation](https://shubham0x13.github.io/ffbeast-wheel-webhid-api/)**
-
-## Browser Support
-
-> **Note:** Supported in all modern Chromium-based browsers (e.g., Chrome, Edge, Opera, Brave, etc).
-
-| Browser        | Supported |
-| -------------- | --------- |
-| Chromium-based | ✅        |
-| Firefox        | ❌        |
-| Safari         | ❌        |
+- Read effect, hardware, GPIO, ADC and license settings, and write individual settings
+- Receive the wheel position and torque in real time
+- Send direct force feedback control
+- Save settings, reboot, reset the wheel center, switch to DFU mode and activate the firmware
 
 ## Installation
 
@@ -40,36 +20,60 @@ This library is a TypeScript rewrite of the original C/C++ API, adapted to use t
 npm i @shubham0x13/ffbeast-wheel-webhid-api
 ```
 
-## Quick Start
+## Usage
 
 ```typescript
-import { WheelApi } from "@shubham0x13/ffbeast-wheel-webhid-api";
+import { SettingField, WheelApi } from "@shubham0x13/ffbeast-wheel-webhid-api";
 
 const wheel = new WheelApi();
+
+wheel.on("deviceConnected", async () => {
+  const settings = await wheel.readAllSettings();
+  console.log("Motion range:", settings.effects.motionRange);
+
+  await wheel.sendSetting(SettingField.MotionRange, 0, 900);
+});
 
 wheel.on("stateReceived", (state) => {
   console.log("Position:", state.positionDegrees);
   console.log("Torque:", state.torqueNormalized);
 });
 
-wheel.on("deviceConnected", (device) => {
-  console.log("Connected to:", device.productName);
-});
+// Reconnect to a previously authorized wheel without a prompt.
+const reconnected = await wheel.tryAutoConnect();
 
-// Connect to the wheel (opens browser device picker)
-await wheel.connect();
+// Otherwise, open the browser's device picker from a user action.
+if (!reconnected) {
+  connectButton.addEventListener("click", () => {
+    wheel.connect().catch(console.error);
+  });
+}
 
-// Cleanup when done
-await wheel.disconnect();
-wheel.destroy();
+// Later, for example when the page or component unmounts.
+// destroy() also disconnects.
+await wheel.destroy();
 ```
+
+## Documentation
+
+The [API reference](https://shubham0x13.github.io/ffbeast-wheel-webhid-api/) covers every method, event, setting and type. Release notes are in [CHANGELOG.md](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/CHANGELOG.md).
 
 ## Requirements
 
-- Node.js >= 20.19.0
-- A Chromium-based browser with WebHID support
 - An FFBeast wheel controller
+- A page served over HTTPS or from `localhost` (WebHID requires a secure context)
+- A browser with WebHID support:
+
+| Browser                                                | Supported |
+| ------------------------------------------------------ | --------- |
+| Chrome, Brave, Edge and other Chromium-based (desktop) | Yes       |
+| Firefox                                                | No        |
+| Safari                                                 | No        |
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/CONTRIBUTING.md) for development instructions.
 
 ## License
 
-This project is licensed under the [MIT License](./LICENSE)
+This project is licensed under the [MIT License](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/LICENSE).
