@@ -28,7 +28,7 @@ export const INTERFACE_0_USAGE_PAGE = 0xff72;
 /** HID usage for interface 0. */
 export const INTERFACE_0_USAGE = 0xa1;
 
-/** Command/data identifiers carried in the first payload byte of a generic report. */
+/** Command identifiers in the first payload byte of a generic report. */
 export enum ReportData {
   CommandReboot = 0x01,
   CommandSaveSettings = 0x02,
@@ -52,9 +52,7 @@ export enum ReportType {
   GenericInputOutput = 0xa3,
 }
 
-/**
- * Binary field type identifiers for parsing HID reports.
- */
+/** Wire types of setting values (the reference header's value wrappers). */
 export enum FieldType {
   Int8,
   Uint8,
@@ -116,8 +114,7 @@ export const FIELD_TYPE_MAP: Readonly<Record<SettingField, FieldType>> = {
   [SettingField.AdcMinDeadZone]: FieldType.Uint16,
   [SettingField.AdcMaxDeadZone]: FieldType.Uint16,
 
-  // Not in the reference structs. Firmware RC.26.1.1 ignores the index and
-  // sets pinMode[8] (Encoder Z0) to CenterReset for non-zero, None for zero.
+  // Not in the reference structs; see SettingField.ResetCenterOnZ0.
   [SettingField.ResetCenterOnZ0]: FieldType.Uint8,
 };
 
@@ -359,7 +356,8 @@ export function writeSettingValue(
  * Encodes a single setting (`FieldDataTypeDef`).
  *
  * @returns The report payload, and the value as the device will store it.
- * @throws RangeError if `index` or `value` is out of range.
+ * @throws RangeError if `index` is not an integer in `[0, 255]` or `value` is
+ * not a finite number.
  */
 export function encodeSetting(
   field: SettingField,
@@ -416,8 +414,8 @@ export function encodeDirectControl(
  * `-`, written as little-endian 32-bit values after the command byte.
  *
  * @remarks
- * Matches FFBeast Wheel Setup RC.26.1.1, which sends no device type byte even
- * though the protocol page's `FirmwareActivationTypeDef` declares one.
+ * Sent without the device type byte that the protocol page's
+ * `FirmwareActivationTypeDef` declares; see `reference_cpp/README.md`.
  *
  * @throws Error if the key is malformed.
  */
@@ -427,13 +425,15 @@ export function encodeFirmwareActivation(
   const segments = license.trim().split("-");
 
   if (segments.length !== 3) {
-    throw new Error("Invalid license format: Incorrect number of segments.");
+    throw new Error(
+      'Invalid license format: expected 3 segments separated by "-"',
+    );
   }
 
   const values = segments.map((segment, i) => {
     if (!/^[0-9A-Fa-f]{1,8}$/.test(segment)) {
       throw new Error(
-        `Invalid license format: Segment ${i + 1} is not a hexadecimal number of 1 to 8 digits.`,
+        `Invalid license format: segment ${i + 1} is not a hexadecimal number of 1 to 8 digits`,
       );
     }
     return Number.parseInt(segment, 16);

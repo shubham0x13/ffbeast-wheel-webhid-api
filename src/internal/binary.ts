@@ -12,7 +12,7 @@
  */
 export class StructReader {
   constructor(
-    private view: DataView,
+    private readonly view: DataView,
     private offset = 0,
   ) {}
 

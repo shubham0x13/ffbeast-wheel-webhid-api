@@ -1,5 +1,6 @@
 import { EventEmitter } from "eventemitter3";
 
+import { convertPositionToDegrees, normalizeTorque } from "./conversions";
 import { SettingField } from "./enums";
 import {
   encodeCommand,
@@ -30,7 +31,6 @@ import type {
   HardwareSettings,
   WheelEvents,
 } from "./types";
-import { convertPositionToDegrees, normalizeTorque } from "./conversions";
 
 /**
  * WebHID-based API for communicating with the wheel controller.
@@ -61,7 +61,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
     super();
 
     if (!WheelApi.isSupported()) {
-      throw new Error("WebHID is not supported in this browser.");
+      throw new Error("WebHID is not supported in this browser");
     }
 
     navigator.hid.addEventListener("connect", this.#handleConnect);
@@ -200,7 +200,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       this.#device.removeEventListener("inputreport", this.#handleInputReport);
       await this.#device.close();
     } catch {
-      // Silent fail
+      // Closing fails if the device is already gone (for example unplugged);
+      // it is released either way.
     } finally {
       this.#device = null;
       this.#lastState = null;
@@ -292,12 +293,17 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * Writes a single setting value to the device.
    *
    * @remarks
-   * Integer fields are rounded to the nearest integer and clamped to the
-   * range of the field's wire type. Float fields are written as 32-bit
-   * floats.
+   * Values are rounded to the nearest integer and clamped to the range of the
+   * field's wire type.
+   *
+   * {@link SettingField.ForceEnabled}, {@link SettingField.AmplifierGain},
+   * {@link SettingField.PinMode} and {@link SettingField.ResetCenterOnZ0} only
+   * take effect, and read back with the new value, after
+   * {@link WheelApi.saveAndReboot}.
    *
    * @param field - The setting field to write.
-   * @param index - Sub-index for array-based settings (`0` for scalar settings).
+   * @param index - Index for array settings, such as the pin for
+   * {@link SettingField.PinMode}; `0` for other settings.
    * @param value - The value to write.
    * @throws Error if the device is not connected.
    * @throws RangeError if `index` is not an integer in `[0, 255]` or `value`
@@ -324,9 +330,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * Values are rounded to the nearest integer and clamped to their documented
    * ranges.
    *
-   * The device falls back to its default mode when it stops receiving direct
-   * control reports for an extended period (per the reference C++ header), so
-   * send this repeatedly while direct control is in use.
+   * The device falls back to its default mode when direct control reports
+   * stop, so send them continuously while direct control is in use.
    *
    * @param control - Force feedback control values.
    * @throws Error if the device is not connected.
@@ -340,6 +345,9 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   /**
    * Sends the firmware activation key to the device. Nothing is sent if the
    * device already reports itself as registered.
+   *
+   * @remarks
+   * The device then saves its settings and reboots, so it disconnects.
    *
    * @param license - Three hexadecimal segments separated by `-`, for example
    * `"0123ABCD-4567EF01-89ABCDEF"`.
@@ -356,7 +364,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   }
 
   /**
-   * Saves current settings to flash and reboots the controller.
+   * Saves the current settings to flash and reboots the controller. Settings
+   * that only apply on save take effect after the reboot.
    */
   public async saveAndReboot(): Promise<void> {
     await this.#sendGenericCommand(ReportData.CommandSaveSettings);

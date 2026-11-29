@@ -40,17 +40,32 @@ export enum AmplifierGain {
 
 /** SPI mode used to read the GPIO extension (`SpiModeEnum`). */
 export enum SpiMode {
-  /** The first bit is output as soon as CS activates. Sequence: read, clock up, delay, clock down, delay. */
+  /**
+   * The first bit is output as soon as CS activates. Sequence: read, clock up,
+   * delay, clock down, delay.
+   */
   Mode0 = 0,
-  /** The first bit is output on the first clock edge after CS activates. Sequence: clock up, delay, read, clock down, delay. */
+  /**
+   * The first bit is output on the first clock edge after CS activates.
+   * Sequence: clock up, delay, read, clock down, delay.
+   */
   Mode1 = 1,
-  /** The first bit is output as soon as CS activates. Sequence: read, clock down, delay, clock up, delay. */
+  /**
+   * The first bit is output as soon as CS activates. Sequence: read, clock
+   * down, delay, clock up, delay.
+   */
   Mode2 = 2,
-  /** The first bit is output on the first clock edge after CS activates. Sequence: clock down, delay, read, clock up, delay. */
+  /**
+   * The first bit is output on the first clock edge after CS activates.
+   * Sequence: clock down, delay, read, clock up, delay.
+   */
   Mode3 = 3,
 }
 
-/** Edge of the chip-select signal that triggers the SPI latch (`SpiLatchModeEnum`). */
+/**
+ * Edge of the chip-select signal that triggers the SPI latch
+ * (`SpiLatchModeEnum`).
+ */
 export enum SpiLatchMode {
   /** nCS goes up to trigger the SPI latch. */
   LatchUp = 0,
@@ -74,10 +89,13 @@ export enum SettingField {
   SoftStopRange = 7,
   StaticDampeningStrength = 8,
   SoftStopDampeningStrength = 9,
+  /** Supported by firmware RC.26.1.1; ignored by RC.24.1.4. */
   DynamicDampeningStrength = 10,
 
+  /** Applies after {@link WheelApi.saveAndReboot}. */
   ForceEnabled = 11,
   DebugTorque = 12,
+  /** Applies after {@link WheelApi.saveAndReboot}. */
   AmplifierGain = 13,
 
   CalibrationMagnitude = 15,
@@ -97,6 +115,7 @@ export enum SettingField {
   IGain = 26,
 
   ExtensionMode = 27,
+  /** Applies after {@link WheelApi.saveAndReboot}. */
   PinMode = 28,
   ButtonMode = 29,
 
@@ -112,6 +131,11 @@ export enum SettingField {
   AdcSmoothing = 38,
   AdcInvert = 39,
 
+  /**
+   * Sets pin Z0 (`pinMode[8]`) to {@link PinMode.CenterReset} for a non-zero
+   * value, or {@link PinMode.None} for zero. The index is ignored. Applies
+   * after {@link WheelApi.saveAndReboot}.
+   */
   ResetCenterOnZ0 = 41,
   IntegratedSpringStrength = 43,
 }

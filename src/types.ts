@@ -52,9 +52,8 @@ export interface EffectSettings {
   directXPeriodicStrength: number;
   /**
    * Dynamic dampening strength (0 to 100%).
-   * @remarks Documented on the FFBeast protocol page but absent from the
-   * reference C++ `wheel_api.h`. On firmware without the feature these bytes
-   * are padding, so the value is not meaningful there.
+   * @remarks Not meaningful on firmware without dynamic dampening; see
+   * {@link SettingField.DynamicDampeningStrength}.
    */
   dynamicDampeningStrength: number;
 }
@@ -102,17 +101,11 @@ export interface AdcSettings {
   rAxisMin: number[];
   /** Maximum raw values for the 3 analog axes. */
   rAxisMax: number[];
-  /** Axis smoothing factor.
-   * @remarks Divide by 100 to get normalized ratio (0..1).
-   */
+  /** Axis smoothing factor. Divide by 100 to get a ratio from 0 to 1. */
   rAxisSmoothing: number[];
-  /** Point in % where "Button Low" is triggered.
-   * @remarks 0 = Disabled.
-   */
+  /** Point in % where the low button triggers; 0 disables it. */
   rAxisToButtonLow: number[];
-  /** Point in % where "Button High" is triggered.
-   * @remarks 100 = Disabled.
-   */
+  /** Point in % where the high button triggers; 100 disables it. */
   rAxisToButtonHigh: number[];
   /** Axis inversion flags (0 or 1). */
   rAxisInvert: number[];
@@ -166,8 +159,9 @@ export interface DirectControl {
   periodicForce: number;
 
   /**
-   * Global force scaling factor (inverse).
-   * - Formula: `TotalForce = InitialForce * (1 - ForceDrop / 100)`
+   * Inverse scale for DirectX forces, excluding periodic and dampening:
+   * `TotalForce = InitialForce * (1 - forceDrop / 100)`. Direct control forces
+   * are not affected.
    * - Range: 0 to 100
    * - Default: 0
    */
@@ -203,7 +197,8 @@ export interface DeviceState {
 
 /**
  * Aggregated settings object containing all configuration groups.
- * @remarks This is a helper interface used by `readAllSettings()` and is not present in the original C++ API.
+ * @remarks Returned by {@link WheelApi.readAllSettings}; not part of the
+ * reference C++ API.
  */
 export interface DeviceSettings {
   effects: EffectSettings;
@@ -223,8 +218,11 @@ export interface WheelEvents {
   /** Emitted when new device state is received. */
   stateReceived: (state: DeviceState) => void;
 
-  /** Emitted when an error occurs during background processing (e.g. parsing data).
-   * @remarks Direct API calls (like sendSetting) reject their promise instead.
+  /**
+   * Emitted when an error occurs during background processing, such as
+   * parsing input reports or connecting automatically.
+   * @remarks Direct API calls (like `sendSetting`) reject their promise
+   * instead.
    */
   error: (error: Error) => void;
 }
