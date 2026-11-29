@@ -18,11 +18,11 @@ export default defineConfig(
       },
     },
   },
+  eslintConfigPrettier,
   {
     rules: {
       curly: ["error", "all"],
       "no-console": ["warn"],
     },
   },
-  eslintConfigPrettier,
 );

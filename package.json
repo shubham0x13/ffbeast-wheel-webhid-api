@@ -1,7 +1,7 @@
 {
   "name": "@shubham0x13/ffbeast-wheel-webhid-api",
   "version": "0.1.1",
-  "description": "WebHID based API for FFBeast Wheel",
+  "description": "TypeScript library for configuring and controlling FFBeast force feedback wheel controllers over WebHID",
   "keywords": [
     "ffbeast",
     "webhid",
@@ -31,9 +31,7 @@
   },
   "types": "./dist/index.d.ts",
   "files": [
-    "dist",
-    "README.md",
-    "LICENSE"
+    "dist"
   ],
   "scripts": {
     "build": "tsdown",
@@ -41,7 +39,7 @@
     "docs": "typedoc",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "prepare": "husky",
     "prepublishOnly": "npm run build",
@@ -51,15 +49,15 @@
   },
   "lint-staged": {
     "package.json": [
-      "sort-package-json"
+      "sort-package-json",
+      "prettier --write"
     ],
-    "*.{ts,tsx,js,jsx}": [
+    "*.ts": [
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,yml,yaml,md}": [
-      "prettier --write"
-    ]
+    "*.{mjs,md,yml,yaml}": "prettier --write",
+    "!(package).json": "prettier --write"
   },
   "dependencies": {
     "@types/w3c-web-hid": "^1.0.7",
