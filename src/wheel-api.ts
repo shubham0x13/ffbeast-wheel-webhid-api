@@ -45,8 +45,12 @@ import type {
  *   console.log("Position:", state.positionDegrees);
  * });
  *
- * await wheel.connect();
+ * // The device picker must be opened from a user action.
+ * connectButton.addEventListener("click", () => {
+ *   wheel.connect().catch(console.error);
+ * });
  *
+ * // Later, for example when the page or component unmounts.
  * // destroy() also disconnects.
  * await wheel.destroy();
  * ```
