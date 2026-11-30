@@ -356,14 +356,19 @@ export function writeSettingValue(
  * Encodes a single setting (`FieldDataTypeDef`).
  *
  * @returns The report payload, and the value as the device will store it.
- * @throws RangeError if `index` is not an integer in `[0, 255]` or `value` is
- * not a finite number.
+ * @throws RangeError if `field` is not a known setting, `index` is not an
+ * integer in `[0, 255]` or `value` is not a finite number.
  */
 export function encodeSetting(
   field: SettingField,
   index: number,
   value: number,
 ): { data: Uint8Array<ArrayBuffer>; storedValue: number } {
+  if (!Object.hasOwn(FIELD_TYPE_MAP, field)) {
+    throw new RangeError(
+      `field must be a known SettingField, received ${String(field)}`,
+    );
+  }
   if (!Number.isInteger(index) || index < 0 || index > 0xff) {
     throw new RangeError(
       `index must be an integer in [0, 255], received ${String(index)}`,

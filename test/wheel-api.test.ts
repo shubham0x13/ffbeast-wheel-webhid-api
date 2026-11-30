@@ -851,6 +851,15 @@ describe("sendSetting", () => {
     expect(device.sendReport).not.toHaveBeenCalled();
   });
 
+  it.each([14, 99])("rejects unknown field %s", async (field) => {
+    await connected();
+
+    await expect(
+      wheel.sendSetting(field as SettingField, 0, 1),
+    ).rejects.toThrow("field must be a known SettingField");
+    expect(device.sendReport).not.toHaveBeenCalled();
+  });
+
   it("updates the cached motion range with the value written", async () => {
     await connected();
     device.emitInputReport(

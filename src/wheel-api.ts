@@ -301,8 +301,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    * {@link SettingField.PinMode}; `0` for other settings.
    * @param value - The value to write.
    * @throws Error if the device is not connected.
-   * @throws RangeError if `index` is not an integer in `[0, 255]` or `value`
-   * is not a finite number.
+   * @throws RangeError if `field` is not a known setting, `index` is not an
+   * integer in `[0, 255]` or `value` is not a finite number.
    */
   public async sendSetting(
     field: SettingField,

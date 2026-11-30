@@ -73,6 +73,8 @@ Releases up to and including 0.1.1 are not covered.
   called rejects instead of leaving the device open.
 - `sendFirmwareActivation()` rejects a malformed key even when the device is
   already registered.
+- `sendSetting()` rejects an unknown setting field with a `RangeError` that
+  names the field.
 - `lastState` also copies the nested `firmwareVersion`.
 
 [Unreleased]: https://github.com/shubham0x13/ffbeast-wheel-webhid-api/compare/v0.1.1...HEAD
