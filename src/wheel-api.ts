@@ -55,7 +55,10 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   #device: HIDDevice | null = null;
   #lastState: DeviceState | null = null;
   #cachedMotionRange: number | null = null;
-  #openQueue: Promise<void> = Promise.resolve();
+  #queue: Promise<void> = Promise.resolve();
+  #pendingConnections = 0;
+  #unplugged = new WeakSet<HIDDevice>();
+  #destroyed = false;
 
   constructor() {
     super();
@@ -189,34 +192,24 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   }
 
   /**
-   * Disconnects from the current device.
+   * Disconnects from the current device. A connection in progress finishes
+   * first.
    */
   public async disconnect(): Promise<void> {
-    if (!this.#device) {
-      return;
-    }
-
-    const deviceToDisconnect = this.#device;
-
-    try {
-      this.#device.removeEventListener("inputreport", this.#handleInputReport);
-      await this.#device.close();
-    } catch {
-      // Closing fails if the device is already gone (for example unplugged);
-      // it is released either way.
-    } finally {
-      this.#device = null;
-      this.#lastState = null;
-      this.#cachedMotionRange = null;
-      this.emit("deviceDisconnected", deviceToDisconnect);
-    }
+    await this.#enqueue(() => this.#disconnectNow());
   }
 
   /**
    * Cleans up all resources and event listeners.
    * Must be called when the API instance is no longer needed.
+   *
+   * @remarks
+   * A {@link WheelApi.connect} or {@link WheelApi.tryAutoConnect} call that is
+   * still pending rejects instead of connecting; `destroy()` resolves once it
+   * has finished.
    */
   public async destroy(): Promise<void> {
+    this.#destroyed = true;
     await this.disconnect();
     navigator.hid.removeEventListener("connect", this.#handleConnect);
     navigator.hid.removeEventListener("disconnect", this.#handleDisconnect);
@@ -399,7 +392,7 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   // ------------------------------------------------------------------------
 
   #handleConnect = (event: HIDConnectionEvent) => {
-    if (this.#device?.opened) {
+    if (this.#device?.opened || this.#pendingConnections > 0) {
       return;
     }
 
@@ -416,6 +409,8 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   };
 
   #handleDisconnect = (event: HIDConnectionEvent) => {
+    // Also seen by a connection in progress, which then fails.
+    this.#unplugged.add(event.device);
     if (event.device === this.#device) {
       void this.disconnect();
     }
@@ -451,28 +446,42 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   // ------------------------------------------------------------------------
 
   /**
-   * Opens `device`, serialized so that overlapping calls (for example
-   * {@link WheelApi.tryAutoConnect} racing a `connect` event on page load)
-   * cannot interleave.
+   * Runs `task` after every connect and disconnect queued before it, so that
+   * overlapping calls (for example {@link WheelApi.tryAutoConnect} racing a
+   * `connect` event on page load) cannot interleave.
    */
-  #openDevice(device: HIDDevice): Promise<void> {
-    const task = this.#openQueue.then(() => this.#openDeviceNow(device));
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(task);
     // Keep the queue alive after a failure; the caller still sees the error.
-    this.#openQueue = task.catch(() => undefined);
-    return task;
+    this.#queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  #openDevice(device: HIDDevice): Promise<void> {
+    this.#pendingConnections++;
+    return this.#enqueue(() => this.#openDeviceNow(device)).finally(() => {
+      this.#pendingConnections--;
+    });
   }
 
   async #openDeviceNow(device: HIDDevice): Promise<void> {
+    if (this.#destroyed) {
+      throw new Error("WheelApi has been destroyed");
+    }
+
     if (this.#device === device && device.opened) {
       return;
     }
 
     // Release the previous device so its input reports do not keep arriving.
-    if (this.#device) {
-      await this.disconnect();
-    }
+    await this.#disconnectNow();
 
-    if (!device.opened) {
+    this.#unplugged.delete(device);
+    const openedHere = !device.opened;
+    if (openedHere) {
       try {
         await device.open();
       } catch (error) {
@@ -480,26 +489,57 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       }
     }
 
+    // Cache the motion range. Not fatal: positionDegrees stays null until the
+    // motion range is known.
+    let motionRange: number | null = null;
+    try {
+      const view = await this.#readFeatureReport(
+        device,
+        ReportType.EffectSettingsFeature,
+      );
+      motionRange = parseEffectSettings(view).motionRange;
+    } catch {
+      // Leave the motion range unknown.
+    }
+
+    // The instance may have been destroyed, or the device unplugged, while
+    // the device was opening.
+    if (this.#destroyed || this.#unplugged.has(device)) {
+      if (openedHere) {
+        await device.close().catch(() => undefined);
+      }
+      throw new Error(
+        this.#destroyed
+          ? "WheelApi has been destroyed"
+          : "Device was disconnected while connecting",
+      );
+    }
+
     this.#device = device;
     this.#lastState = null;
-    this.#cachedMotionRange = null;
-
-    // Cache motion range from effect settings. Not fatal: positionDegrees
-    // stays null until the motion range is known.
-    try {
-      const settings = await this.readEffectSettings();
-      this.#cachedMotionRange = settings.motionRange;
-    } catch {
-      this.#cachedMotionRange = null;
-    }
-
-    // The device may have been unplugged while its settings were read.
-    if (this.#device !== device) {
-      throw new Error("Device was disconnected while connecting");
-    }
-
+    this.#cachedMotionRange = motionRange;
     device.addEventListener("inputreport", this.#handleInputReport);
     this.emit("deviceConnected", device);
+  }
+
+  async #disconnectNow(): Promise<void> {
+    const device = this.#device;
+    if (!device) {
+      return;
+    }
+
+    this.#device = null;
+    this.#lastState = null;
+    this.#cachedMotionRange = null;
+    device.removeEventListener("inputreport", this.#handleInputReport);
+
+    try {
+      await device.close();
+    } catch {
+      // Closing fails if the device is already gone (for example unplugged);
+      // it is released either way.
+    }
+    this.emit("deviceDisconnected", device);
   }
 
   /** Returns the open device, or throws if no device is connected. */
@@ -522,8 +562,14 @@ export class WheelApi extends EventEmitter<WheelEvents> {
     await device.sendReport(ReportType.GenericInputOutput, data);
   }
 
-  async #getFeatureReport(reportId: ReportType): Promise<DataView> {
-    const device = this.#requireDevice();
+  #getFeatureReport(reportId: ReportType): Promise<DataView> {
+    return this.#readFeatureReport(this.#requireDevice(), reportId);
+  }
+
+  async #readFeatureReport(
+    device: HIDDevice,
+    reportId: ReportType,
+  ): Promise<DataView> {
     const view = await device.receiveFeatureReport(reportId);
     return featureReportPayload(view, reportId);
   }

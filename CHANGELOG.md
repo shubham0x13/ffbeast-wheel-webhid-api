@@ -61,11 +61,16 @@ Releases up to and including 0.1.1 are not covered.
   the value actually written.
 - Feature reports are parsed correctly whether or not the browser includes the
   report ID byte.
-- Overlapping connection attempts no longer interleave.
+- Connecting and disconnecting run one at a time, in call order. Overlapping
+  calls, plug and unplug events, and reconnecting while a device is still
+  closing no longer leave a device open, add duplicate input report listeners,
+  or emit unbalanced `deviceConnected` and `deviceDisconnected` events.
 - A wheel unplugged while connecting is no longer reported as connected.
 - `WheelApi.isSupported()` returns `false` instead of throwing when `navigator`
   is undefined, for example during server-side rendering.
 - Input reports from a previously connected device no longer reach listeners.
+- A `connect()` or `tryAutoConnect()` call still pending when `destroy()` is
+  called rejects instead of leaving the device open.
 - `lastState` also copies the nested `firmwareVersion`.
 
 [Unreleased]: https://github.com/shubham0x13/ffbeast-wheel-webhid-api/compare/v0.1.1...HEAD

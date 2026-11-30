@@ -270,6 +270,17 @@ describe("connection", () => {
     expect(onDisconnected).not.toHaveBeenCalled();
   });
 
+  it("emits deviceDisconnected once for overlapping disconnect() calls", async () => {
+    await connected();
+    const onDisconnected = vi.fn();
+    wheel.on("deviceDisconnected", onDisconnected);
+
+    await Promise.all([wheel.disconnect(), wheel.disconnect()]);
+
+    expect(onDisconnected).toHaveBeenCalledTimes(1);
+    expect(device.close).toHaveBeenCalledTimes(1);
+  });
+
   it("stops connecting automatically after destroy()", async () => {
     setMotionRange(device, 900);
     await wheel.destroy();
@@ -280,6 +291,157 @@ describe("connection", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(device.open).not.toHaveBeenCalled();
+  });
+
+  it("rejects a tryAutoConnect() pending when destroy() is called", async () => {
+    hid.authorizedDevices = [device];
+
+    const pending = wheel.tryAutoConnect();
+    await wheel.destroy();
+
+    await expect(pending).rejects.toThrow("WheelApi has been destroyed");
+    expect(device.open).not.toHaveBeenCalled();
+    expect(wheel.isConnected).toBe(false);
+  });
+
+  it("closes a device that finishes opening after destroy()", async () => {
+    let finishOpening = (): void => undefined;
+    device.open.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOpening = () => {
+            device.opened = true;
+            resolve();
+          };
+        }),
+    );
+
+    const pending = wheel.connect();
+    await vi.waitFor(() => {
+      expect(device.open).toHaveBeenCalled();
+    });
+    const destroying = wheel.destroy();
+    finishOpening();
+    await destroying;
+
+    await expect(pending).rejects.toThrow("WheelApi has been destroyed");
+    expect(device.opened).toBe(false);
+    expect(wheel.isConnected).toBe(false);
+  });
+
+  it("still rejects with the destroy error when closing that device fails", async () => {
+    let finishOpening = (): void => undefined;
+    device.open.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOpening = () => {
+            device.opened = true;
+            resolve();
+          };
+        }),
+    );
+    device.close.mockRejectedValueOnce(new Error("Device unplugged"));
+
+    const pending = wheel.connect();
+    await vi.waitFor(() => {
+      expect(device.open).toHaveBeenCalled();
+    });
+    const destroying = wheel.destroy();
+    finishOpening();
+    await destroying;
+
+    await expect(pending).rejects.toThrow("WheelApi has been destroyed");
+    expect(device.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes a pending connection before disconnect() runs", async () => {
+    setMotionRange(device, 900);
+    let finishOpening = (): void => undefined;
+    device.open.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOpening = () => {
+            device.opened = true;
+            resolve();
+          };
+        }),
+    );
+    const events: string[] = [];
+    wheel.on("deviceConnected", () => events.push("connected"));
+    wheel.on("deviceDisconnected", () => events.push("disconnected"));
+
+    const connecting = wheel.connect();
+    await vi.waitFor(() => {
+      expect(device.open).toHaveBeenCalled();
+    });
+    const disconnecting = wheel.disconnect();
+    finishOpening();
+
+    await expect(connecting).resolves.toBe(true);
+    await disconnecting;
+    expect(events).toEqual(["connected", "disconnected"]);
+    expect(wheel.isConnected).toBe(false);
+    expect(device.opened).toBe(false);
+  });
+
+  it("waits for a pending close before reconnecting the same device", async () => {
+    hid.authorizedDevices = [device];
+    await connected();
+    let finishClosing = (): void => undefined;
+    device.close.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishClosing = () => {
+            device.opened = false;
+            resolve();
+          };
+        }),
+    );
+
+    const disconnecting = wheel.disconnect();
+    const reconnecting = wheel.tryAutoConnect();
+    await vi.waitFor(() => {
+      expect(device.close).toHaveBeenCalled();
+    });
+    // Give the reconnect time to run while the close is still pending.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    finishClosing();
+
+    await disconnecting;
+    await expect(reconnecting).resolves.toBe(true);
+    expect(device.open).toHaveBeenCalledTimes(2);
+    expect(device.opened).toBe(true);
+    expect(wheel.isConnected).toBe(true);
+  });
+
+  it("ignores a plugged-in wheel while another connection is in progress", async () => {
+    const other = new FakeHidDevice();
+    hid.authorizedDevices = [device];
+    let finishOpening = (): void => undefined;
+    device.open.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOpening = () => {
+            device.opened = true;
+            resolve();
+          };
+        }),
+    );
+
+    const connecting = wheel.tryAutoConnect();
+    await vi.waitFor(() => {
+      expect(device.open).toHaveBeenCalled();
+    });
+    hid.dispatchEvent(
+      Object.assign(new Event("connect"), { device: other.asHidDevice() }),
+    );
+    finishOpening();
+
+    await expect(connecting).resolves.toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(other.open).not.toHaveBeenCalled();
+    expect(device.opened).toBe(true);
+    expect(wheel.isConnected).toBe(true);
   });
 
   it("tryAutoConnect returns false when no authorized wheel exists", async () => {
