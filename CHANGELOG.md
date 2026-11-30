@@ -71,6 +71,8 @@ Releases up to and including 0.1.1 are not covered.
 - Input reports from a previously connected device no longer reach listeners.
 - A `connect()` or `tryAutoConnect()` call still pending when `destroy()` is
   called rejects instead of leaving the device open.
+- `sendFirmwareActivation()` rejects a malformed key even when the device is
+  already registered.
 - `lastState` also copies the nested `firmwareVersion`.
 
 [Unreleased]: https://github.com/shubham0x13/ffbeast-wheel-webhid-api/compare/v0.1.1...HEAD

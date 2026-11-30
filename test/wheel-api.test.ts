@@ -965,6 +965,20 @@ describe("sendFirmwareActivation", () => {
     expect(device.sendReport).not.toHaveBeenCalled();
   });
 
+  it("rejects a malformed key even when the device is already registered", async () => {
+    await connected();
+    device.emitInputReport(
+      REPORT_GENERIC_INPUT_OUTPUT,
+      payload((v) => {
+        v.setUint8(4, 1); // IsRegistered
+      }),
+    );
+
+    await expect(wheel.sendFirmwareActivation("not-a-key")).rejects.toThrow(
+      "Invalid license format",
+    );
+  });
+
   it("accepts segments shorter than 8 digits", async () => {
     await connected();
 

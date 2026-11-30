@@ -350,12 +350,13 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    */
   public async sendFirmwareActivation(license: string): Promise<void> {
     const device = this.#requireDevice();
+    const data = encodeFirmwareActivation(license);
 
     if (this.#lastState?.isRegistered === 1) {
       return;
     }
 
-    await this.#sendData(device, encodeFirmwareActivation(license));
+    await this.#sendData(device, data);
   }
 
   /**
