@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto eol=lf
+
+# FFBeast's reference C++ library, not part of this project
+reference-cpp/** linguist-vendored
