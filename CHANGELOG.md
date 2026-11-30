@@ -48,7 +48,8 @@ Releases up to and including 0.1.1 are not covered.
 - **Breaking:** `FieldType`, `FIELD_TYPE_MAP`, `ReportData`, `ReportType`,
   `REPORT_SIZE`, `INTERFACE_0_USAGE` and `INTERFACE_0_USAGE_PAGE` are no longer
   exported. They are internal protocol details.
-- The vendored HIDAPI sources in `reference_cpp/`, which the port does not use.
+- The vendored HIDAPI sources in `reference_cpp/` (now `reference-cpp/`), which
+  the port does not use.
 
 ### Fixed
 

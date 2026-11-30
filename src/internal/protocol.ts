@@ -415,7 +415,7 @@ export function encodeDirectControl(
  *
  * @remarks
  * Sent without the device type byte that the protocol page's
- * `FirmwareActivationTypeDef` declares; see `reference_cpp/README.md`.
+ * `FirmwareActivationTypeDef` declares; see `reference-cpp/README.md`.
  *
  * @throws Error if the key is malformed.
  */

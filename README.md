@@ -5,7 +5,7 @@
 [![NPM Version](https://img.shields.io/npm/v/@shubham0x13/ffbeast-wheel-webhid-api)](https://www.npmjs.com/package/@shubham0x13/ffbeast-wheel-webhid-api)
 [![License](https://img.shields.io/npm/l/@shubham0x13/ffbeast-wheel-webhid-api)](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/LICENSE)
 
-TypeScript library for configuring and controlling [FFBeast](https://ffbeast.github.io/) force feedback wheel controllers from the browser over [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API). It is a port of FFBeast's C++ API, which is kept in [`reference_cpp`](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/tree/main/reference_cpp).
+TypeScript library for configuring and controlling [FFBeast](https://ffbeast.github.io/) force feedback wheel controllers from the browser over [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API). It is a port of FFBeast's C++ API, which is kept in [`reference-cpp`](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/tree/main/reference-cpp).
 
 ## Features
 
