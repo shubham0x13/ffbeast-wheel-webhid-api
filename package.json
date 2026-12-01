@@ -48,16 +48,11 @@
     "typecheck": "tsc --noEmit"
   },
   "lint-staged": {
-    "package.json": [
-      "sort-package-json",
-      "prettier --write"
-    ],
     "*.ts": [
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{mjs,md,yml,yaml}": "prettier --write",
-    "!(package).json": "prettier --write"
+    "*.{mjs,json,md,yml,yaml}": "prettier --write"
   },
   "dependencies": {
     "@types/w3c-web-hid": "^1.0.7",
@@ -71,7 +66,6 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.6.1",
     "prettier": "^3.10.1",
-    "sort-package-json": "^4.1.0",
     "tsdown": "^0.23.7",
     "typedoc": "^0.28.20",
     "typescript": "~6.0.3",

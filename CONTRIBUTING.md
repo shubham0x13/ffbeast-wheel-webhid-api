@@ -25,7 +25,7 @@ npm run build
 npm run docs
 ```
 
-A pre-commit hook, installed by `npm ci`, runs ESLint and Prettier on staged files and sorts `package.json`. The type check and tests run in CI.
+A pre-commit hook, installed by `npm ci`, runs ESLint and Prettier on staged files. The type check and tests run in CI.
 
 Changes that affect the device should also be tested on a wheel: run `npm pack`, install the generated `.tgz` in a test app (for example, a Vite app) served from `localhost`, and open it in a Chromium-based browser.
 
