@@ -1,6 +1,6 @@
 {
   "name": "@shubham0x13/ffbeast-wheel-webhid-api",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "TypeScript library for configuring and controlling FFBeast force feedback wheel controllers over WebHID",
   "keywords": [
     "ffbeast",
