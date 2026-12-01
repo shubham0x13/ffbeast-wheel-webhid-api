@@ -305,16 +305,7 @@ describe("connection", () => {
   });
 
   it("closes a device that finishes opening after destroy()", async () => {
-    let finishOpening = (): void => undefined;
-    device.open.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishOpening = () => {
-            device.opened = true;
-            resolve();
-          };
-        }),
-    );
+    const finishOpening = device.holdOpen();
 
     const pending = wheel.connect();
     await vi.waitFor(() => {
@@ -330,16 +321,7 @@ describe("connection", () => {
   });
 
   it("still rejects with the destroy error when closing that device fails", async () => {
-    let finishOpening = (): void => undefined;
-    device.open.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishOpening = () => {
-            device.opened = true;
-            resolve();
-          };
-        }),
-    );
+    const finishOpening = device.holdOpen();
     device.close.mockRejectedValueOnce(new Error("Device unplugged"));
 
     const pending = wheel.connect();
@@ -356,16 +338,7 @@ describe("connection", () => {
 
   it("finishes a pending connection before disconnect() runs", async () => {
     setMotionRange(device, 900);
-    let finishOpening = (): void => undefined;
-    device.open.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishOpening = () => {
-            device.opened = true;
-            resolve();
-          };
-        }),
-    );
+    const finishOpening = device.holdOpen();
     const events: string[] = [];
     wheel.on("deviceConnected", () => events.push("connected"));
     wheel.on("deviceDisconnected", () => events.push("disconnected"));
@@ -387,16 +360,7 @@ describe("connection", () => {
   it("waits for a pending close before reconnecting the same device", async () => {
     hid.authorizedDevices = [device];
     await connected();
-    let finishClosing = (): void => undefined;
-    device.close.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishClosing = () => {
-            device.opened = false;
-            resolve();
-          };
-        }),
-    );
+    const finishClosing = device.holdClose();
 
     const disconnecting = wheel.disconnect();
     const reconnecting = wheel.tryAutoConnect();
@@ -417,16 +381,7 @@ describe("connection", () => {
   it("ignores a plugged-in wheel while another connection is in progress", async () => {
     const other = new FakeHidDevice();
     hid.authorizedDevices = [device];
-    let finishOpening = (): void => undefined;
-    device.open.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishOpening = () => {
-            device.opened = true;
-            resolve();
-          };
-        }),
-    );
+    const finishOpening = device.holdOpen();
 
     const connecting = wheel.tryAutoConnect();
     await vi.waitFor(() => {

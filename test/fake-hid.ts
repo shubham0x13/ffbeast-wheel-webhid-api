@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { type Mock, vi } from "vitest";
 
 import { PID, VID } from "../src/constants";
 import {
@@ -82,8 +82,38 @@ export class FakeHidDevice extends EventTarget {
     this.dispatchEvent(event);
   }
 
+  /**
+   * Makes the next `open()` wait until the returned function is called, to
+   * test what happens while a device is opening.
+   */
+  holdOpen(): () => void {
+    return this.#hold(this.open, true);
+  }
+
+  /** Makes the next `close()` wait until the returned function is called. */
+  holdClose(): () => void {
+    return this.#hold(this.close, false);
+  }
+
   asHidDevice(): HIDDevice {
     return this as unknown as HIDDevice;
+  }
+
+  #hold(method: Mock<() => Promise<void>>, opened: boolean): () => void {
+    let release = (): void => undefined;
+    method.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = () => {
+            this.opened = opened;
+            resolve();
+          };
+        }),
+    );
+    // Calls the resolver of the pending call, which exists once it started.
+    return () => {
+      release();
+    };
   }
 }
 
