@@ -462,6 +462,47 @@ describe("connection", () => {
     });
   });
 
+  it("reports the autoConnect setting", async () => {
+    expect(wheel.autoConnect).toBe(true);
+
+    await wheel.destroy();
+    wheel = new WheelApi({ autoConnect: false });
+    expect(wheel.autoConnect).toBe(false);
+  });
+
+  it("does not connect automatically when autoConnect is false", async () => {
+    await wheel.destroy();
+    wheel = new WheelApi({ autoConnect: false });
+    const onConnected = vi.fn();
+    wheel.on("deviceConnected", onConnected);
+
+    hid.dispatchEvent(
+      Object.assign(new Event("connect"), { device: device.asHidDevice() }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(device.open).not.toHaveBeenCalled();
+    expect(onConnected).not.toHaveBeenCalled();
+    expect(wheel.isConnected).toBe(false);
+  });
+
+  it("still disconnects an unplugged wheel when autoConnect is false", async () => {
+    await wheel.destroy();
+    wheel = new WheelApi({ autoConnect: false });
+    await connected();
+    const onDisconnected = vi.fn();
+    wheel.on("deviceDisconnected", onDisconnected);
+
+    hid.dispatchEvent(
+      Object.assign(new Event("disconnect"), { device: device.asHidDevice() }),
+    );
+
+    await vi.waitFor(() => {
+      expect(onDisconnected).toHaveBeenCalledWith(device);
+    });
+    expect(wheel.isConnected).toBe(false);
+  });
+
   it("disconnects when the device is unplugged", async () => {
     await connected();
     const onDisconnected = vi.fn();

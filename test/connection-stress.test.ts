@@ -96,7 +96,7 @@ async function runSequence(seed: number): Promise<string | null> {
   ];
   hid.authorizedDevices = [...devices];
 
-  const wheel = new WheelApi();
+  const wheel = new WheelApi({ autoConnect: rand() < 0.5 });
   const events: string[] = [];
   const unexpected: string[] = [];
   let destroyRequested = false;

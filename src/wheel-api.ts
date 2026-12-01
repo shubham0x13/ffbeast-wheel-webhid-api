@@ -29,6 +29,7 @@ import type {
   FirmwareLicense,
   GpioSettings,
   HardwareSettings,
+  WheelApiOptions,
   WheelEvents,
 } from "./types";
 
@@ -63,8 +64,10 @@ export class WheelApi extends EventEmitter<WheelEvents> {
   #pendingConnections = 0;
   #unplugged = new WeakSet<HIDDevice>();
   #destroyed = false;
+  readonly #autoConnect: boolean;
 
-  constructor() {
+  /** @param options - See {@link WheelApiOptions}. */
+  constructor(options: WheelApiOptions = {}) {
     super();
 
     if (!WheelApi.isSupported()) {
@@ -73,7 +76,10 @@ export class WheelApi extends EventEmitter<WheelEvents> {
       );
     }
 
-    navigator.hid.addEventListener("connect", this.#handleConnect);
+    this.#autoConnect = options.autoConnect ?? true;
+    if (this.#autoConnect) {
+      navigator.hid.addEventListener("connect", this.#handleConnect);
+    }
     navigator.hid.addEventListener("disconnect", this.#handleDisconnect);
   }
 
@@ -141,6 +147,14 @@ export class WheelApi extends EventEmitter<WheelEvents> {
    */
   public get isConnected(): boolean {
     return this.#device?.opened ?? false;
+  }
+
+  /**
+   * Whether a previously authorized wheel connects automatically when plugged
+   * in. Set with {@link WheelApiOptions.autoConnect}.
+   */
+  public get autoConnect(): boolean {
+    return this.#autoConnect;
   }
 
   /**

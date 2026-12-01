@@ -19,6 +19,7 @@ export type {
   FirmwareVersion,
   GpioSettings,
   HardwareSettings,
+  WheelApiOptions,
   WheelEvents,
 } from "./types";
 export { WheelApi } from "./wheel-api";

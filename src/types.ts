@@ -207,6 +207,15 @@ export interface DeviceSettings {
   adc: AdcSettings;
 }
 
+/** Options for {@link WheelApi}. */
+export interface WheelApiOptions {
+  /**
+   * Connect automatically when a previously authorized wheel is plugged in.
+   * @defaultValue true
+   */
+  autoConnect?: boolean;
+}
+
 /** Event handler signatures for {@link WheelApi} events. */
 export interface WheelEvents {
   /** Emitted when a device is successfully connected. */

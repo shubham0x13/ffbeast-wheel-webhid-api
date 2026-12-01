@@ -16,6 +16,10 @@ Releases up to and including 0.1.1 are not covered.
 - Releases are published from version tags with npm trusted publishing and
   provenance attestations.
 
+- A `WheelApi` constructor option, `autoConnect`, to turn off connecting
+  automatically when a previously authorized wheel is plugged in. The setting
+  is readable as `WheelApi.autoConnect`.
+
 ### Changed
 
 - **Breaking:** `sendFirmwareActivation()` resolves to `undefined` instead of
