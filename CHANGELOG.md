@@ -8,17 +8,18 @@ Releases up to and including 0.1.1 are not covered.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
 ### Added
 
 - `SettingField.DynamicDampeningStrength` and
   `EffectSettings.dynamicDampeningStrength`, as documented on the
   [FFBeast protocol page](https://ffbeast.github.io/docs/en/wheel_programming.html).
-- Releases are published from version tags with npm trusted publishing and
-  provenance attestations.
-
 - A `WheelApi` constructor option, `autoConnect`, to turn off connecting
   automatically when a previously authorized wheel is plugged in. The setting
   is readable as `WheelApi.autoConnect`.
+- Releases are published from version tags with npm trusted publishing and
+  provenance attestations.
 
 ### Changed
 
@@ -81,4 +82,5 @@ Releases up to and including 0.1.1 are not covered.
   names the field.
 - `lastState` also copies the nested `firmwareVersion`.
 
-[Unreleased]: https://github.com/shubham0x13/ffbeast-wheel-webhid-api/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/shubham0x13/ffbeast-wheel-webhid-api/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/shubham0x13/ffbeast-wheel-webhid-api/compare/v0.1.1...v1.0.0
