@@ -1,8 +1,8 @@
 # FFBeast Wheel WebHID API
 
-[![Build Status](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/actions/workflows/ci.yml/badge.svg)](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/actions/workflows/ci.yml)
-[![Documentation](https://img.shields.io/badge/docs-online-blue)](https://shubham0x13.github.io/ffbeast-wheel-webhid-api/)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/shubham0x13/ffbeast-wheel-webhid-api/ci.yml?branch=main)](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/actions/workflows/ci.yml)
 [![NPM Version](https://img.shields.io/npm/v/@shubham0x13/ffbeast-wheel-webhid-api)](https://www.npmjs.com/package/@shubham0x13/ffbeast-wheel-webhid-api)
+[![Documentation](https://img.shields.io/badge/docs-online-blue)](https://shubham0x13.github.io/ffbeast-wheel-webhid-api/)
 [![License](https://img.shields.io/npm/l/@shubham0x13/ffbeast-wheel-webhid-api)](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/LICENSE)
 
 TypeScript library for configuring and controlling [FFBeast](https://ffbeast.github.io/) force feedback wheel controllers from the browser over [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API). It is a port of FFBeast's C++ API, which is kept in [`reference-cpp`](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/tree/main/reference-cpp).

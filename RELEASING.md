@@ -7,7 +7,7 @@
 
 ## Release steps
 
-1. Add the changes since the last release to `CHANGELOG.md` under a heading for the new version, such as `## [1.0.0] - 2026-12-01`, one line per entry, and commit.
+1. Add the changes since the last release to `CHANGELOG.md` under a heading for the new version, such as `## [1.0.0] - 2026-12-01`, one line per entry. Update the compare links at the bottom: point `[Unreleased]` at the new tag and add a link for the new version. Commit.
 2. Bump the version and push the tag:
 
    ```bash
