@@ -76,4 +76,4 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/s
 
 ## License
 
-This project is licensed under the [MIT License](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/LICENSE).
+This project is licensed under the **MIT License**. See [LICENSE](https://github.com/shubham0x13/ffbeast-wheel-webhid-api/blob/main/LICENSE) for details.
